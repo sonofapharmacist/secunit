@@ -1,0 +1,4 @@
+{
+  "prompt": "Refactor this TypeScript project: replace `getUserById` (which throws) in src/store.ts with `findUser(id): User | undefined`, which returns undefined for unknown ids. Remove getUserById entirely and update every caller in src/ to handle `undefined` explicitly instead of using try/catch. Behaviour must stay the same for every caller, with one change: `displayName` should return the string \"(unknown user)\" for an unknown id instead of throwing. Note that managerChain currently throws for an unknown starting id; it should return an empty array instead. Update or add tests and run `bun test`.",
+  "hidden_tests": 7
+}

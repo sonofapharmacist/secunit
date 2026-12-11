@@ -10,6 +10,7 @@ import { spawn } from "child_process";
 import { mkdirSync, rmSync, readdirSync, statSync } from "fs";
 import { join, basename, extname } from "path";
 import OpenAI from "openai";
+import { getSecret } from "./lib/secrets";
 import { createReadStream } from "fs";
 import { writeFile } from "fs/promises";
 
@@ -172,12 +173,13 @@ if (import.meta.main) {
     process.exit(1);
   }
 
-  if (!process.env.OPENAI_API_KEY) {
-    console.error("Error: OPENAI_API_KEY not set");
+  const apiKey = getSecret("OPENAI_API_KEY", "api/openai");
+  if (!apiKey) {
+    console.error("Error: OPENAI_API_KEY not set and not in passage (api/openai)");
     process.exit(1);
   }
 
-  splitAndTranscribe(filePath, process.env.OPENAI_API_KEY, format)
+  splitAndTranscribe(filePath, apiKey, format)
     .then((transcript) => {
       console.log("\nFinal transcript:\n");
       console.log(transcript);

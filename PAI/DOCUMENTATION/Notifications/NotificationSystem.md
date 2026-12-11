@@ -262,7 +262,9 @@ curl -s localhost:31337/notify/health
 | Job breaker (built into `pulse.ts`, `PULSE/JobBreaker.ts`) | Every job run | A job that keeps failing is stopped (P1 "Pulse job stopped"). It is retried at its next scheduled run, at most once a day, and sends P2 on recovery. |
 | `notify-selftest` | Daily 12:00 | Round-trips a message through the primary ntfy server (and the backup, if configured). P1 on failure. |
 | `llm-health` | Every 2 min | Probes local model servers from `PAI_PULSE_LLM_TIERS` (`name\|baseUrl\|alias,...`). P1 after 10 minutes down, P2 on recovery. Does nothing when unset. |
-| `morning-digest` | Daily 07:02 | The last 24 h of alerts, review findings, job failures and disk status, as one silent ntfy message. Archived to `MEMORY/OBSERVABILITY/digests/`. |
+| `morning-digest` | Daily 07:02 | The last 24 h of alerts, review findings, job failures and disk status, plus anything due, as one silent ntfy message. Archived to `MEMORY/OBSERVABILITY/digests/`. |
+
+**Due items.** Put `due: YYYY-MM-DD` on any line of an open ISA (`MEMORY/WORK/<slug>/ISA.md`) or an auto-memory note, and the digest lists it under **Due** from that date on, marked "Nd overdue" after it passes. It stays until the line is checked off (`- [x]`), the marker is removed, or the ISA closes. When the line has an action after an em dash (`ISC-23: <criterion> — daylight drill due: 2026-10-03`), the digest shows the criterion id and the action.
 
 ### Discord and SMS
 

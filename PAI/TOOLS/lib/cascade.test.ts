@@ -54,6 +54,17 @@ describe("runCascade (ISC-20/21)", () => {
     expect(rows[0]).toMatchObject({ cascade_path: "escalated", escalated_from_local: true })
   })
 
+  test("cloud.claudeModel reaches the escalation call; unset leaves the level alias", async () => {
+    const pinned = { ...contract, cloud: { ...contract.cloud, claudeModel: "claude-haiku-4-5" } }
+    const b = backend(fail("ECONNREFUSED"), ok('{"rating":4}'))
+    await runCascade(pinned, "x", { call: b.call, floors: FLOORS })
+    expect(b.calls[1]).toMatchObject({ backend: "claude", level: "fast", claudeModel: "claude-haiku-4-5" })
+
+    const u = backend(fail("ECONNREFUSED"), ok('{"rating":4}'))
+    await runCascade(contract, "x", { call: u.call, floors: FLOORS })
+    expect(u.calls[1].claudeModel).toBeUndefined()
+  })
+
   test("local errors or throws: escalates", async () => {
     for (const local of [fail("ECONNREFUSED"), new Error("socket hang up")]) {
       const r = await runCascade(contract, "x", { call: backend(local, ok('{"rating":5}')).call, floors: FLOORS })
@@ -83,6 +94,24 @@ describe("floors (ISC-23)", () => {
     expect(r.path).toBe("cloud-only")
     expect(b.calls.map((c) => c.backend)).toEqual(["claude"])
     expect(r.reasons[0]).toBe("local skipped: measured 0.8 < floor 0.9")
+  })
+  test("an input that can't fit local goes cloud-only, not escalated", async () => {
+    const sized: JobContract<string, number> = { ...contract, fitsLocal: (s) => (s.length <= 3 ? { ok: true, reason: "fits" } : { ok: false, reason: `too long: ${s.length}` }) }
+    const b = backend(ok('{"rating":7}'), ok('{"rating":4}'))
+    const rows: Record<string, unknown>[] = []
+    const r = await runCascade(sized, "xxxxx", { call: b.call, floors: FLOORS, log: (row) => rows.push(row) })
+    expect(r.path).toBe("cloud-only")
+    expect(b.calls.map((c) => c.backend)).toEqual(["claude"])
+    expect(r.reasons[0]).toBe("local skipped: too long: 5")
+    expect(rows[0]).toMatchObject({ cascade_path: "cloud-only", escalated_from_local: false })
+    expect((await runCascade(sized, "xx", { call: b.call, floors: FLOORS })).path).toBe("local")
+  })
+  test("the floor gate wins over fitsLocal: a below-floor job never asks", async () => {
+    let asked = false
+    const sized: JobContract<string, number> = { ...contract, fitsLocal: () => ((asked = true), { ok: true, reason: "fits" }) }
+    const r = await runCascade(sized, "x", { call: backend(ok('{"rating":7}'), ok('{"rating":4}')).call, floors: { rate: { floor: 0.9, measured: 0.8 } } })
+    expect(r.path).toBe("cloud-only")
+    expect(asked).toBe(false)
   })
   test("no floor or no measurement means no local", () => {
     expect(localAllowed({}, "rate").ok).toBe(false)

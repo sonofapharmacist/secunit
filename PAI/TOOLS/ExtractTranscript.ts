@@ -16,6 +16,7 @@
  */
 
 import OpenAI from "openai";
+import { getSecret } from "./lib/secrets";
 import { existsSync, statSync, readdirSync, mkdirSync, createReadStream } from "fs";
 import { join, basename, extname, dirname } from "path";
 import { writeFile } from "fs/promises";
@@ -230,12 +231,11 @@ function calculateCost(fileSizeMB: number): string {
  */
 async function main() {
   // Check for API key
-  if (!process.env.OPENAI_API_KEY) {
-    console.error("Error: OPENAI_API_KEY environment variable not set");
-    console.log("\nSet your API key:");
-    console.log('  export OPENAI_API_KEY="sk-..."');
-    console.log("\nOr add to ~/.zshrc for persistence:");
-    console.log('  echo \'export OPENAI_API_KEY="sk-..."\' >> ~/.zshrc');
+  const apiKey = getSecret("OPENAI_API_KEY", "api/openai");
+  if (!apiKey) {
+    console.error("Error: OPENAI_API_KEY not set and not in passage (api/openai)");
+    console.log("\nStore it in passage (don't export it from your shell rc):");
+    console.log("  passage insert api/openai");
     process.exit(1);
   }
 
@@ -243,7 +243,7 @@ async function main() {
 
   // Initialize OpenAI client
   const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey,
   });
 
   // Check if path exists

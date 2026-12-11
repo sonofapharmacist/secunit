@@ -35,11 +35,11 @@ See `ARCHITECTURE.md` for honest details on what each component does and does no
 
 ## Observatory Security Page
 
-The PAI Observatory dashboard includes a dedicated security page at `localhost:31337/security` that provides a visual interface for managing the security system:
+The PAI Observatory dashboard includes a dedicated security page at `localhost:31337/security` that provides a read-only view of the security system:
 
-- **PATTERNS.yaml editor** — view and edit active security patterns enforced by SecurityPipeline
-- **SECURITY_RULES.md editor** — view and edit natural language rules evaluated by RulesInspector
+- **PATTERNS.yaml view** — active security patterns enforced by SecurityPipeline (read-only; change policy through git)
+- **SECURITY_RULES.md view** — natural-language rules for RulesInspector (read-only)
 - **Event viewer** — inspect security events and hook activity
 - **Hook inspector** — review hook execution details and results
 
-**Deployment:** The Observatory is a Next.js static export. Pulse serves it via a symlink: `Pulse/dashboard/out -> Observability/out`. To deploy changes: `bun run build` in the Observability directory, then `launchctl stop com.pai.pulse && launchctl start com.pai.pulse`.
+**Deployment:** The Observatory is a Next.js static export. Pulse serves it via a symlink: `Pulse/dashboard/out -> Observability/out`. To deploy changes: `bun run build` in the Observability directory, then `systemctl --user restart pai-pulse` (Linux) or `launchctl stop/start com.pai.pulse` (macOS).

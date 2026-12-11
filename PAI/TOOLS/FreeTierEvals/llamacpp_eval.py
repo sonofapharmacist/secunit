@@ -1040,12 +1040,43 @@ def extract_code_block(response: str) -> str:
 
 
 # Source: coding_battery.py:L1027-1101
+class C8InfraError(RuntimeError):
+    """The C8 toolchain (bun install of vitest) failed — an environment problem, not a model failure."""
+
+
+# One shared vitest install per machine instead of a cold `bun add` per run. The per-run install
+# into a fresh cache dir is what timed out on 2026-10-14 and scored a correct TTLCache as 0.
+C8_TOOLCHAIN = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "pai-evals" / "c8-toolchain"
+
+
+def _c8_toolchain() -> Path:
+    marker = C8_TOOLCHAIN / "node_modules" / ".bin" / "vitest"
+    if marker.exists():
+        return C8_TOOLCHAIN
+    C8_TOOLCHAIN.mkdir(parents=True, exist_ok=True)
+    (C8_TOOLCHAIN / "package.json").write_text('{"name": "c8-toolchain", "type": "module", "private": true}')
+    last = ""
+    for _ in range(3):
+        try:
+            r = subprocess.run(["bun", "add", "-d", "vitest", "typescript@5", "@types/node"],
+                               cwd=C8_TOOLCHAIN, capture_output=True, text=True, timeout=300)
+            if r.returncode == 0 and marker.exists():
+                return C8_TOOLCHAIN
+            last = r.stderr[-200:]
+        except subprocess.TimeoutExpired:
+            last = "bun add timed out after 300s"
+        except OSError as e:
+            raise C8InfraError(f"cannot run bun: {e}") from e
+    raise C8InfraError(f"vitest toolchain install failed 3x: {last}")
+
+
 def run_c8(response: str) -> tuple[int, list[str]]:
     notes = []
     code = extract_code_block(response)
     if 'class TTLCache' not in code:
         notes.append("no TTLCache class in response")
         return 0, notes
+    toolchain = _c8_toolchain()  # raises C8InfraError; the caller records it as an error, not a 0
     work = Path(tempfile.mkdtemp(prefix="c8-"))
     try:
         (work / "src").mkdir()
@@ -1053,18 +1084,10 @@ def run_c8(response: str) -> tuple[int, list[str]]:
         (work / "src" / "cache.test.ts").write_text(CACHE_TESTS)
         (work / "tsconfig.json").write_text('{"compilerOptions": {"strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "esModuleInterop": true, "skipLibCheck": true, "noEmit": true, "types": []}, "include": ["src/**/*"]}')
         (work / "package.json").write_text('{"name": "c8", "type": "module", "scripts": {"test": "vitest run"}}')
-        env = os.environ.copy()
-        env["BUN_INSTALL_CACHE_DIR"] = str(work / ".bun-cache")
-        install = subprocess.run(
-            ["bun", "add", "-d", "vitest", "typescript@5", "@types/node"],
-            cwd=work, capture_output=True, text=True, timeout=120, env=env,
-        )
-        if install.returncode != 0:
-            notes.append(f"vitest install failed: {install.stderr[:120]}")
-            return 0, notes
+        (work / "node_modules").symlink_to(toolchain / "node_modules", target_is_directory=True)
         result = subprocess.run(
-            ["bunx", "vitest", "run"],
-            cwd=work, capture_output=True, text=True, timeout=60, env=env,
+            [str(toolchain / "node_modules" / ".bin" / "vitest"), "run"],
+            cwd=work, capture_output=True, text=True, timeout=60,
         )
         out = result.stdout + result.stderr
         m = re.search(r'Tests\s+(\d+)\s+passed(?:\s*\|\s*(\d+)\s+failed)?\s*\(\d+\)', out)
@@ -1347,6 +1370,97 @@ MODELS = {
         # starting point pending its own measurement of a worst-case trace length.
         "reasoning_min_tokens": 16000,
         "reasoning_timeout_s": 600,
+        "fence_strip": True,
+        "type_filter": True,
+    },
+    "qwen38_27b_b8192": {
+        "name": "Qwen3.8-27B (your-inference-host, unsloth UD-Q4_K_XL, server --reasoning-budget 8192 + budget message)",
+        "model": "qwen38_27b_b8192",
+        "max_tokens": 8192,
+        "temperature": 0,
+        "is_reasoning": True,
+        # Added 2026-10-14. Same weights as qwen38_27b; the difference is server-side:
+        # llama-server --reasoning-budget 8192 --reasoning-budget-message "...write the
+        # final answer." caps thinking, which fixes the R3/R5/C1/C2/C6 never-writes-content
+        # failure (Aug 34/53 -> 48/53). See MEMORY/WORK/20261013-qwen38-reasoning-budget/.
+        "reasoning_min_tokens": 16000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": True,
+    },
+    "qwen38_27b_b4096": {
+        "name": "Qwen3.8-27B (your-inference-host, unsloth UD-Q4_K_XL, server --reasoning-budget 4096 + budget message)",
+        "model": "qwen38_27b_b4096",
+        "max_tokens": 8192,
+        "temperature": 0,
+        "is_reasoning": True,
+        # Added 2026-10-14: half of qwen38_27b_b8192's thinking budget — does quality hold
+        # with ~half the thinking time? (dense 27B runs ~31 tok/s vs prod's 86).
+        "reasoning_min_tokens": 16000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": True,
+    },
+    "qwen4_35b_a3b": {
+        "name": "Qwen4-35B-A3B (your-inference-host, unsloth UD-Q8_K_XL, engram on CPU/SSD, MTP n2, eviction-mode)",
+        "model": "qwen4_35b_a3b",
+        "max_tokens": 8192,
+        "temperature": 0,
+        "is_reasoning": True,
+        # Added 2026-12-07. Thinking model: run with Qwen's thinking sampler
+        # (--temperature 1.0 --top-p 0.95 --top-k 20), never greedy (see
+        # greedy-decoding-stuck-generation-cross-family-2026-08-15).
+        "reasoning_min_tokens": 16000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": True,
+    },
+    "nemotron35_bolt_q4kxl": {
+        "name": "NVIDIA Nemotron-3.5-Bolt-74B-A9B (your-inference-host, unsloth UD-Q4_K_XL 3-shard, nemotron_h_moe, eviction-mode)",
+        "model": "nemotron35_bolt_q4kxl",
+        "max_tokens": 4096,
+        "temperature": 0,
+        # Added 2026-10-18. Same thinking toggle as Lightning, which scored a broken 10/53
+        # until is_reasoning + a reasoning floor were set — start from KAT's 24000.
+        "is_reasoning": True,
+        "reasoning_min_tokens": 24000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": False,
+    },
+    "nemotron35_bolt_q4kxl_nothink": {
+        "name": "NVIDIA Nemotron-3.5-Bolt-74B-A9B (your-inference-host, UD-Q4_K_XL, server --reasoning off)",
+        "model": "nemotron35_bolt_q4kxl_nothink",
+        "max_tokens": 4096,
+        "temperature": 0,
+        # Added 2026-10-18: does the Q4 50/53 survive without thinking? Decides whether one
+        # Bolt could replace both prod tiers at instruct-model latency.
+        "is_reasoning": False,
+        "fence_strip": True,
+        "type_filter": False,
+    },
+    "nemotron35_bolt_q3kxl": {
+        "name": "NVIDIA Nemotron-3.5-Bolt-74B-A9B (your-inference-host, unsloth UD-Q3_K_XL 39GB, prod-sized, nemotron_h_moe)",
+        "model": "nemotron35_bolt_q3kxl",
+        "max_tokens": 4096,
+        "temperature": 0,
+        # Added 2026-10-18: closest quant to prod's 45.3GB file; same config as the Q4 run.
+        "is_reasoning": True,
+        "reasoning_min_tokens": 24000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": False,
+    },
+    "qwen38_27b_b2048": {
+        "name": "Qwen3.8-27B (your-inference-host, unsloth UD-Q4_K_XL, server --reasoning-budget 2048 + budget message)",
+        "model": "qwen38_27b_b2048",
+        "max_tokens": 8192,
+        "temperature": 0,
+        "is_reasoning": True,
+        # Added 2026-10-14: b4096 held 47-49/53 with threat 8.46 — does a quarter of b8192's
+        # thinking budget still hold, and how much wall time does it buy?
+        "reasoning_min_tokens": 16000,
+        "reasoning_timeout_s": 900,
         "fence_strip": True,
         "type_filter": True,
     },
@@ -2209,7 +2323,17 @@ def run_c_battery(cfg, target_key, skip_c8=False, on_task_done=None, sampler_ove
             grand_possible += 5
             if on_task_done: on_task_done(results)
         else:
-            score, notes = run_c8(response)
+            try:
+                score, notes = run_c8(response)
+            except C8InfraError as e:
+                print(f"  C8    {'INFRA':>10} {'—':>6} {elapsed:>8.2f}s  {str(e)[:60]}")
+                results.append({"id": "C8", "label": "TTLCache vs vitest", "score": 0, "max": 5,
+                                "err": f"infra: {e}", "raw": response[:2400],
+                                "raw_full_ref": archive_response(target_key, "C", "C8", response), "tps": tps})
+                grand_possible += 5
+                if on_task_done: on_task_done(results)
+                score = None
+        if not err and score is not None:
             results.append({
                 "id": "C8", "label": "TTLCache vs vitest", "score": score, "max": 5,
                 "elapsed": elapsed, "raw": response[:2400],

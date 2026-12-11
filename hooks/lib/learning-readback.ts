@@ -270,9 +270,12 @@ export interface RatingRow { timestamp: string; rating: number; source?: string;
  * Exported for tests.
  */
 export function summarizeTypedRatings(rows: RatingRow[], now: number): string | null {
+  // A row without a string timestamp is skipped, not thrown on: one bad row used to
+  // blank the whole line via loadSignalTrends' catch (finding 2e40c769).
   const typed = rows.filter(r =>
     (r.source === 'explicit' || r.source === 'user_explicit') &&
     typeof r.rating === 'number' &&
+    typeof r.timestamp === 'string' &&
     !(r.comment && r.timestamp.slice(0, 10) < RATING_PARSER_FIXED));
   const window = (days: number) => typed.filter(r => now - Date.parse(r.timestamp) <= days * 86_400_000);
   const fmt = (rs: RatingRow[]) => rs.length ? `${(rs.reduce((a, r) => a + r.rating, 0) / rs.length).toFixed(1)}/10 (n=${rs.length})` : 'none';

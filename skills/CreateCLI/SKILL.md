@@ -336,6 +336,7 @@ The `llcli` CLI (Limitless.ai API) proves this pattern works:
 
 - **Always use bun, never npm/npx.** Zero exceptions per system prompt.
 - **TypeScript only.** Never generate Python CLIs unless the user explicitly approves.
+- **Infer controls before adding flags.** If a value can be inferred from context, infer it and keep the flag only as an override (see CreateSkill, "Controls: infer first, flag second").
 - **3-tier system:** Start with the simplest tier that fits. Don't over-engineer a Tier 3 CLI when Tier 1 suffices.
 
 ## Execution Log

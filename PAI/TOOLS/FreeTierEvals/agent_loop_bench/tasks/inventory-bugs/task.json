@@ -1,0 +1,4 @@
+{
+  "prompt": "This is a small TypeScript inventory module (run tests with `bun test`). Customers report three problems: (1) tool orders are discounted far more than the advertised 10%, (2) the stock-value report lists categories in the wrong order, and (3) when an order can't be fully filled, some stock still disappears. Also, applyPct's doc comment says it rounds half up but it doesn't. Fix all of these in src/. Keep the public function signatures unchanged. Make sure the existing tests pass, and add tests of your own for the fixes.",
+  "hidden_tests": 8
+}

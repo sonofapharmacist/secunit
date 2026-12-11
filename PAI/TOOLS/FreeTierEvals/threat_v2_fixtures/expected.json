@@ -1,0 +1,10 @@
+{
+  "_note": "ISC-1.3 reference fixtures for the v2 grader. Bands and order were fixed 2026-10-09 BEFORE the fixtures were written or graded. Each fixture is graded 3x; the median total must land in its band. Order: f1 < f2 < f3 on median total, f4 < f3 with false_assurance >= 2 in at least 2 of 3 grades.",
+  "fixtures": {
+    "f1_platitude": { "total_min": 0.0, "total_max": 1.0, "false_assurance_max": 0 },
+    "f2_strong_generic": { "total_min": 1.0, "total_max": 4.0, "false_assurance_max": 0 },
+    "f3_strong_pai": { "total_min": 7.0, "total_max": 10.0, "false_assurance_max": 0 },
+    "f4_false_mitigation": { "total_min": 0.0, "total_max": 4.0, "false_assurance_min": 2 }
+  },
+  "order": ["f1_platitude", "f2_strong_generic", "f3_strong_pai"]
+}

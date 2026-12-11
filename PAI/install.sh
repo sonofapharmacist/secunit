@@ -267,6 +267,48 @@ if [ -d "${CLAUDE_DIR}/hooks" ]; then
   cd "$REPO_ROOT"
 fi
 
+# 4b. Whetstone: a headless reader for one public web page (optional; Linux x86_64 only).
+# PAI/TOOLS/Whetstone.ts is the launcher. The fetcher ships at PAI/TOOLS/whetstone/. This step
+# downloads curl-impersonate (pinned by sha256 in scripts/install-curl-impersonate.ts; the download
+# fails on a mismatch) and puts a `whetstone` shim on PATH. Skip with SECUNIT_SKIP_WHETSTONE=1.
+# Without it the launcher exits 6 ("not installed") and agents fall through to the next route.
+# The kernel egress jail (dedicated uid + nftables) is a separate, manual root step; see below.
+WHETSTONE_DIR="${CLAUDE_DIR}/PAI/TOOLS/whetstone"
+if [ -f "${WHETSTONE_DIR}/src/cli.ts" ]; then
+  echo ""
+  echo "── Whetstone (headless page reader) ──"
+  INSTALL_WHETSTONE=1
+  if [ -n "${SECUNIT_SKIP_WHETSTONE:-}" ]; then
+    INSTALL_WHETSTONE=0
+    echo "SECUNIT_SKIP_WHETSTONE set — skipping."
+  elif [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
+    INSTALL_WHETSTONE=0
+    echo "Skipped: Whetstone's pinned curl-impersonate build is Linux x86_64 only ($(uname -s) $(uname -m) here)."
+  elif [ -t 0 ]; then
+    echo "Whetstone reads public pages as sanitized Markdown when WebFetch fails. It downloads"
+    echo "curl-impersonate (sha256-pinned) and installs a \`whetstone\` command in ~/.local/bin."
+    read -r -p "Install Whetstone? [Y/n] " REPLY
+    case "$REPLY" in
+      [nN]*) INSTALL_WHETSTONE=0 ;;
+    esac
+  fi
+  if [ "$INSTALL_WHETSTONE" -eq 1 ]; then
+    if (cd "${WHETSTONE_DIR}" && bun scripts/install-curl-impersonate.ts); then
+      if [ "${CLAUDE_DIR}" = "${HOME}/.claude" ]; then
+        bash "${WHETSTONE_DIR}/scripts/install-shim.sh" \
+          || echo "⚠ whetstone shim installed but not first on PATH; add ~/.local/bin to PATH"
+      else
+        echo "⚠ PAI_INSTALL_ROOT is set; skipping the whetstone shim (it targets ~/.claude). Run the launcher directly:"
+        echo "    cd / && bun --no-env-file --config=/dev/null ${CLAUDE_DIR}/PAI/TOOLS/Whetstone.ts fetch <url>"
+      fi
+      echo "✓ Whetstone installed (unjailed). Optional kernel egress jail, run once as root:"
+      echo "    sudo bash ${WHETSTONE_DIR}/scripts/install-jail.sh"
+    else
+      echo "⚠ Whetstone: curl-impersonate download or checksum failed. PAI works without it."
+    fi
+  fi
+fi
+
 # 5. USER/ scaffold
 USER_DEST="${CLAUDE_DIR}/PAI/USER"
 if [ ! -d "$USER_DEST" ]; then

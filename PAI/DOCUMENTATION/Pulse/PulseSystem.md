@@ -713,7 +713,7 @@ The observability module serves all dashboard data. Full API reference with all 
 | Algorithm & Sessions | `/api/algorithm`, `/api/agents`, `/api/novelty`, `/api/ladder` | Work sessions, subagents, learning signals |
 | Life Dashboard | `/api/life/home`, `/api/life/health`, `/api/life/finances`, `/api/life/business`, `/api/life/work`, `/api/life/goals` | Narrative + domain data powering the `/life` biography dashboard |
 | Life OS Index | `/api/user-index[?filter=stats\|publish\|stale\|gaps]` | Typed JSON of USER/ tree produced by `modules/user-index.ts` — spec: `PAI/DOCUMENTATION/LifeOs/LifeOsSchema.md` |
-| Security | `/api/security`, `/api/security/patterns`, `/api/security/rules`, `/api/security/hooks-detail` | PATTERNS.yaml + SECURITY_RULES.md CRUD |
+| Security | `/api/security`, `/api/security/hooks-detail` | Read-only view of PATTERNS.yaml, SECURITY_RULES.md, events and hook health (no write routes since 2026-10-04) |
 | Knowledge | `/api/knowledge`, `/api/knowledge/:domain/:slug` | Knowledge archive read/write |
 | Wiki | `/api/wiki`, `/api/wiki/search`, `/api/wiki/graph` | System docs, full-text search, knowledge graph (wikilink-based; CLI `KnowledgeGraph.ts` provides richer graph with tags + related fields) |
 | DA | `/assistant/*` | Identity, tasks, diary, opinions, personality |

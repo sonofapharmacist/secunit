@@ -26,7 +26,7 @@ bun ~/.claude/PAI/TOOLS/Inference.ts --backend antigravity standard \
 - Confidence tags on each finding
 - Brief, factual — no padding
 
-**Why agy:** Subscription-backed (zero marginal cost), native Google Search with real browser fetch, handles JS-rendered pages (Reddit, HN, Twitter, SPAs) that WebFetch breaks on. 1M context window for synthesis. Falls back to ClaudeResearcher if agy CLI is unavailable.
+**Why agy:** Subscription-backed (zero marginal cost), native Google Search with real browser fetch, handles JS-rendered pages (HN, Twitter, SPAs) that WebFetch breaks on; never Reddit URLs, which are paste-only (ask GP). 1M context window for synthesis. Falls back to ClaudeResearcher if agy CLI is unavailable.
 
 ### Step 2: Return Results
 

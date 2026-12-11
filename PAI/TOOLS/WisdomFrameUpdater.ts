@@ -19,7 +19,8 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { parseArgs } from 'util';
 
-const BASE_DIR = process.env.PAI_DIR || join(process.env.HOME!, '.claude');
+// PAI_DIR is the PAI root (~/.claude/PAI), where MEMORY/ lives; settings.json sets it the same way.
+const BASE_DIR = process.env.PAI_DIR || join(process.env.HOME!, '.claude', 'PAI');
 const FRAMES_DIR = join(BASE_DIR, 'MEMORY', 'WISDOM', 'FRAMES');
 
 // ── Types ──

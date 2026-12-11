@@ -12,7 +12,7 @@
  * {{PRINCIPAL_NAME}} runs the destructive op himself if he wants the rollback.
  */
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -53,7 +53,8 @@ function gitRun(repo: string, args: string[]): string {
 
 // Must match refComponent() in hooks/CheckpointPerISC.hook.ts
 function refComponent(s: string): string {
-  return s.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+|\.+$/g, '').replace(/\.\.+/g, '.') || '_';
+  // git also forbids a component ending in ".lock"; update-ref failed every time for such a slug (6b201f74).
+  return s.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+|\.+$/g, '').replace(/\.\.+/g, '.').replace(/\.lock$/i, '_lock') || '_';
 }
 
 function checkpointRef(slug: string, iscId: string): string {
@@ -227,6 +228,14 @@ function isaPhase(slug: string): string | null {
  */
 function cmdPrune(days: number, apply: boolean) {
   const cutoff = Date.now() / 1000 - days * 86400;
+  // Refs carry refComponent(slug), not the slug. Map back to the real WORK dir: for a slug
+  // refComponent changes, a direct lookup found no ISA, counted it finished, and pruned an
+  // active ISA's checkpoints (ccef7f98). Two slugs mapping to one component are both kept.
+  const slugByRef = new Map<string, string | null>();
+  for (const dir of existsSync(WORK_DIR) ? readdirSync(WORK_DIR) : []) {
+    const k = refComponent(dir);
+    slugByRef.set(k, slugByRef.has(k) ? null : dir);
+  }
   let count = 0;
   for (const repo of loadAllowlist()) {
     if (!existsSync(repo)) continue;
@@ -236,8 +245,9 @@ function cmdPrune(days: number, apply: boolean) {
     } catch { continue; }
     for (const line of out.split('\n').filter(Boolean)) {
       const [ref, ts] = line.split('\t');
-      const slug = ref.split('/')[2];
-      const phase = isaPhase(slug);
+      const component = ref.split('/')[2];
+      if (slugByRef.get(component) === null) continue; // ambiguous: never prune
+      const phase = isaPhase(slugByRef.get(component) ?? component);
       // Missing ISA counts as finished; unknown/active phases are kept
       const finished = phase === null || TERMINAL_PHASES.has(phase);
       if (!finished || Number(ts) > cutoff) continue;

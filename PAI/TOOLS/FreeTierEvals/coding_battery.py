@@ -17,6 +17,7 @@ Usage:
 
 import os, json, time, subprocess, sys, urllib.request, urllib.error, re, shutil, tempfile
 from pathlib import Path
+from agy_call import call_agy
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
@@ -44,6 +45,12 @@ ENDPOINTS = {
         "name": "Claude Sonnet 5.5 (Anthropic native, launched 2026-09-28)", "fmt": "anthropic",
         "url": "https://api.anthropic.com/v1/messages",
         "model": "claude-sonnet-5-5", "passage_key": "api/anthropic",
+        "max_tokens": 4096, "is_reasoning": False,
+    },
+    "haiku55": {
+        "name": "Claude Haiku 5.5 (Anthropic native, launched 2026-10-07)", "fmt": "anthropic",
+        "url": "https://api.anthropic.com/v1/messages",
+        "model": "claude-haiku-5-5", "passage_key": "api/anthropic",
         "max_tokens": 4096, "is_reasoning": False,
     },
     "opus55": {
@@ -191,6 +198,20 @@ ENDPOINTS = {
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
     },
+    "or_m3_low": {
+        "name": "MiniMax M3 (OpenRouter, reasoning low; M3.1 Flash comparison)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "minimax/minimax-m3", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "low"}},
+    },
+    "or_m31_flash": {
+        "name": "MiniMax M3.1 Flash (OpenRouter free; launched Space Bunny)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "minimax/minimax-m3.1-flash:free", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "low"}},
+    },
     "or_space_bunny": {
         "name": "Space Bunny Alpha (stealth, OpenRouter free)", "fmt": "openai",
         "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -205,6 +226,13 @@ ENDPOINTS = {
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
     },
+    "or_haiku55": {
+        # 2026-10-07 launch; no reasoning.effort → Anthropic default, matching the sonnet55 row.
+        "name": "Claude Haiku 5.5 (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-haiku-5.5", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
     "or_grok47": {
         "name": "xAI Grok 4.7 (OpenRouter)", "fmt": "openai",
         "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -212,12 +240,65 @@ ENDPOINTS = {
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
     },
+    "mistral_large4": {
+        # 2026-10-07: Mistral direct API preview (1T/49B-active). reasoning_effort is
+        # "none" | "high"; at "high" content is thinking+text blocks (text kept).
+        "name": "Mistral Large 4 preview (Mistral direct, reasoning high)", "fmt": "openai",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "model": "mistral-large-4", "passage_key": "api/mistral",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning_effort": "high"},
+    },
     "or_hy4": {
         "name": "Tencent Hy4 preview (770B/49B MoE, OpenRouter)", "fmt": "openai",
         "url": "https://openrouter.ai/api/v1/chat/completions",
         "model": "tencent/hy4-preview", "passage_key": "api/openrouter",
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
+    },
+    "or_gemini4_argon": {
+        "name": "Google Gemini 4 Argon (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "google/gemini-4-argon", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "low"}},
+    },
+    "or_gemini4_argon_high": {
+        "name": "Google Gemini 4 Argon (OpenRouter, reasoning high)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "google/gemini-4-argon", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "high"}},
+    },
+    "agy_gemini4_argon_high": {
+        # 2026-10-15: subscription via jailed agy — see or_unified_bench.py entry and agy_call.py.
+        "name": "Google Gemini 4 Argon High (Antigravity, jailed agy, AI Pro)", "fmt": "agy",
+        "url": "agy-jail", "model": "gemini-4-argon-high", "agy_model": "gemini-4-argon-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "agy_gemini4_hydrogen_high": {
+        # 2026-11-13: subscription via jailed agy — see or_unified_bench.py entry.
+        "name": "Google Gemini 4 Hydrogen High (Antigravity, jailed agy, AI Pro)", "fmt": "agy",
+        "url": "agy-jail", "model": "gemini-4-hydrogen-high", "agy_model": "gemini-4-hydrogen-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "agy_gemini4_carbon_high": {
+        # 2026-12-06: subscription via jailed agy — see or_unified_bench.py entry.
+        "name": "Google Gemini 4 Carbon High (Antigravity, jailed agy, AI Pro)", "fmt": "agy",
+        "url": "agy-jail", "model": "gemini-4-carbon-high", "agy_model": "gemini-4-carbon-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "agy_gemini4_neon_high": {
+        # 2026-12-06: subscription via jailed agy — see or_unified_bench.py entry.
+        "name": "Google Gemini 4 Neon High (Antigravity, jailed agy, AI Pro)", "fmt": "agy",
+        "url": "agy-jail", "model": "gemini-4-neon-high", "agy_model": "gemini-4-neon-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gemini4_argon_default": {
+        "name": "Google Gemini 4 Argon (OpenRouter, default effort)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "google/gemini-4-argon", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
     },
     "or_mimo26_flash": {
         "name": "Xiaomi MiMo-V2.6-Flash (310B MoE, OpenRouter)", "fmt": "openai",
@@ -304,6 +385,8 @@ ENDPOINTS = {
         # made NO measurable difference (still 8000/8000 consumed) — omitted, not worth
         # sending. Using 24000 as a safety margin above the single 16000 sample.
         "max_tokens": 24000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        # Pinned to CoreWeave fp8 (2026-10-15) — see or_unified_bench.py entry.
+        "extra_payload": {"provider": {"order": ["coreweave/fp8"], "allow_fallbacks": False}},
     },
     "or_m3": {
         "name": "MiniMax M3 (OpenRouter 60% off — re-confirmation)", "fmt": "openai",
@@ -580,12 +663,14 @@ def call_anthropic(cfg, prompt, max_tokens=None):
     # non-reasoning chat models (C2=2500) — confirmed 2026-09-22 raw re-test. Give it
     # the same kind of per-model headroom bump GLM-5.3 gets above, scoped to this model
     # only so other models' scores stay comparable against the original task caps.
+    # Raised to +8192 2026-10-13: at +2048, C1 and R4 still returned zero text (all thinking).
     if cfg["model"] == "claude-sonnet-5":
-        payload["max_tokens"] = payload["max_tokens"] + 2048
+        payload["max_tokens"] = payload["max_tokens"] + 8192
     # Sonnet 5.5 runs adaptive thinking by default; on C5/C6 the (omitted) thinking
     # trace ate the whole task cap and returned zero text (stop_reason=max_tokens,
     # confirmed 2026-10-02 raw probe). C5 needed +8192 to reach end_turn. Model-scoped.
-    if cfg["model"] == "claude-sonnet-5-5":
+    # Opus 5.5 too: C4-C6 and R3/R5/R6 hit max_tokens at task caps, +8192 clears all (2026-10-13 probe).
+    if cfg["model"] in ("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"):
         payload["max_tokens"] = payload["max_tokens"] + 8192
     data = json.dumps(payload).encode()
     req = urllib.request.Request(cfg["url"], data=data, headers={
@@ -736,11 +821,11 @@ def call_gemini(cfg, prompt, max_tokens=None):
     api_key = resolve_key(cfg["passage_key"])
     model = cfg["model"]
     max_tok = max_tokens or cfg["max_tokens"]
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     if model in GEMINI_ALWAYS_THINKS_MODELS:
         reserve = GEMINI_PRO_THINKING_OVERHEAD_RESERVE if model == "gemini-3.1-pro-preview" else GEMINI_THINKING_OVERHEAD_RESERVE
-        gen_config = {"maxOutputTokens": max_tok + reserve, "temperature": 0.1,
-                      "thinkingConfig": {"thinkingBudget": 1}}
+        gen_config = {"maxOutputTokens": max_tok + reserve, # 2026-10-06 AI Studio notice: thinkingBudget + temperature rejected on upcoming models.
+                      "thinkingConfig": {"thinkingLevel": "low" if "-pro" in model else "minimal"}}
     else:
         gen_config = {"maxOutputTokens": max_tok, "temperature": 0.1}
         if model not in GEMINI_NO_ZERO_BUDGET_MODELS:
@@ -754,7 +839,7 @@ def call_gemini(cfg, prompt, max_tokens=None):
     for attempt in range(5):
         try:
             req = urllib.request.Request(
-                url, json.dumps(payload).encode(), {"Content-Type": "application/json"}
+                url, json.dumps(payload).encode(), {"Content-Type": "application/json", "x-goog-api-key": api_key}
             )
             with urllib.request.urlopen(req, timeout=180) as resp:
                 result = json.load(resp)
@@ -802,6 +887,8 @@ def _call_api_once(cfg, prompt, max_tokens=None):
         return call_cohere(cfg, prompt, max_tokens)
     elif fmt == "gemini":
         return call_gemini(cfg, prompt, max_tokens)
+    elif fmt == "agy":
+        return call_agy(cfg, prompt)
     else:
         return "", 0.0, f"ERR:unknown_fmt:{fmt}"
 

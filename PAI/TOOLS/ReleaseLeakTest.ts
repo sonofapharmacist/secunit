@@ -274,7 +274,9 @@ async function notifyPulse(code: number) {
   try {
     const res = await fetch(PULSE_NOTIFY, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message }), signal: AbortSignal.timeout(5000),
+      // P1: a failing leak test means the release gates may let private files out.
+      body: JSON.stringify({ title: code === 2 ? "Release leak test inconclusive" : "Release leak test failed", message, severity: "P1", source: "release-leak-test" }),
+      signal: AbortSignal.timeout(5000),
     })
     log(res.ok ? `Pulse notified (HTTP ${res.status})` : `Pulse notify failed: HTTP ${res.status}`)
   } catch (e) { log(`Pulse notify failed: ${e}`) }

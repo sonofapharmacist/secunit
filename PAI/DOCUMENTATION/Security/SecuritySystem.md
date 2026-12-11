@@ -1,225 +1,158 @@
-# PAI Security System v4.0 — Inspector Pipeline
+# PAI Security System v4.1 — Inspector Pipeline
 
-Defense-in-depth via a composable inspector pipeline. Inspired by Block Goose's ToolInspector architecture.
+Defense in depth through a composable inspector pipeline, plus a few hooks around it. Inspired by Block Goose's ToolInspector architecture.
 
-> Security enforcement is code-first: `SecurityPipeline`, `PromptGuard`, and `ContentScanner` hooks (all registered in `settings.json`) enforce the external-content-is-read-only boundary at runtime. This file documents the security ARCHITECTURE.
+> **This file is the single source of truth for how PAI security works.** `Architecture.md` points here. `ThreatModel.md` covers attack chains and residual risk. Everything in this file was checked against `settings.json`, `PATTERNS.yaml` and `hooks/security/` on 2026-10-04, after a security design review. If you change a hook matcher, an inspector or a policy tier, update this file in the same commit.
 
 ---
 
 ## Architecture
 
-Four hooks, one pipeline, five inspectors (four active, one disabled).
-
 ```
-                    ┌─────────────────────────────────┐
- PreToolUse ───────►│  SecurityPipeline.hook.ts        │
-                    │  ┌───────────────────────────┐  │
-                    │  │ InspectorPipeline          │  │
-                    │  │  1. PatternInspector (100)  │  │──► deny (exit 2)
-                    │  │  2. EgressInspector  (90)   │  │──► require_approval (ask)
-                    │  │  3. RulesInspector   (50)   │  │──► alert (log + allow)
-                    │  │     (DISABLED — empty rules) │  │
-                    │  └───────────────────────────┘  │──► allow (silent)
-                    └─────────────────────────────────┘
+ SessionStart ─────► CanarySession   per-session canary token, injected as a prohibition
+                     HookCanary      hook/settings files changed vs git HEAD → report
+                     SettingsIntegrityCheck  uncommitted changes to security files, API keys in env → warning
 
- PostToolUse ──────► ContentScanner.hook.ts
-                     InjectionInspector scans tool output
-                     Advisory only — injects warning, cannot block
+ UserPromptSubmit ─► PromptGuard     PromptInspector: injection, exfiltration, evasion (heuristic, can block)
 
- PermissionRequest ► SmartApprover.hook.ts
-                     Trusted workspace → auto-approve
-                     Read operations → auto-approve
-                     Write operations → user decides
+ PreToolUse ───────► SecurityPipeline.hook.ts — InspectorPipeline
+   Bash, Read, Write, Edit,            CanaryInspector             canary in any tool argument → deny + P0 page
+   MultiEdit, WebFetch, WebSearch,     PatternInspector     (100)  command patterns + path tiers
+   outbound connector tools            EgressInspector      (90)   credentials / exfil vectors in Bash
+                                       OutboundConnectorInspector (85)  send/share/post via connectors → ask
+                                       RulesInspector       (50)   LLM rules (disabled: rules file empty)
 
- UserPromptSubmit ─► PromptGuard.hook.ts
-                     PromptInspector scans user prompts
-                     Heuristic-only (no LLM) — can block
+ PermissionRequest ► SmartApprover   trusted workspace → approve; else Haiku read/write classification
+
+ PostToolUse ──────► ContentScanner  InjectionInspector on every tool's output; advisory warning only
+
+ ConfigChange ─────► ConfigAudit     logs settings changes
 ```
 
-### Inspector Pipeline Pattern
+### Pipeline rules
 
-Every inspector implements:
-```typescript
-interface Inspector {
-  name: string;
-  priority: number;  // Higher = runs first
-  inspect(ctx: InspectionContext): InspectionResult;
-}
-```
+- Inspectors run in priority order. The first `deny` short-circuits.
+- `require_approval` results accumulate, and the highest-priority one is returned.
+- The pipeline returns `allow` only if every inspector allows.
+- **Fail closed.** An inspector that throws yields `require_approval`; it is never skipped, because a skipped layer is indistinguishable from a bypass. Malformed hook input, or an uncaught error in the hook, also yields `ask`.
+- **The policy file fails closed.** A missing or unparseable `PATTERNS.yaml` blocks everything.
 
-Results: `allow` | `deny` | `require_approval` | `alert`
-
-Pipeline runs inspectors in priority order. Short-circuits on first `deny`. Accumulates `require_approval` (returns highest-priority). Returns `allow` only if all inspectors allow. Inspector errors are logged and skipped.
+Results: `deny` → exit 2 (hard block). `require_approval` → `permissionDecision: "ask"`. `alert` → logged, allowed. `allow` → silent.
 
 ---
 
 ## Inspectors
 
-### PatternInspector (priority 100)
-Pattern-based command and path validation using `patterns.yaml`.
+### CanaryInspector
+- At session start, `CanarySession` writes a random per-session token and tells the model never to emit it.
+- On every PreToolUse call, CanaryInspector checks the JSON of the tool input for that token.
+- A hit hard-blocks the call, logs an `injection` event and sends a P0 notification. The token can only appear in a tool call if something got the model to repeat injected content.
 
-**Bash commands:** trusted → blocked → confirm → alert → allow
-**File paths:** zeroAccess → alertAccess → confirmAccess → readOnly → confirmWrite → noDelete → allow
+### PatternInspector (100)
+Driven by `USER/SECURITY/PATTERNS.yaml`.
+- **Bash commands:** trusted → blocked → alert → allow. Env-var prefixes are stripped first. Absolute, home-rooted and common relative path arguments are checked against the path tiers. A command that names a `readOnly` or `confirmWrite` path is allowed only if every pipe segment is a known read-only command (`cat`, `grep`, `git diff`, …) and nothing redirects into a file; otherwise it is denied (`readOnly`) or needs approval (`confirmWrite`). Symlinks are resolved, so a link elsewhere cannot stand in for a protected path.
+- **File paths** (Read/Write/Edit/MultiEdit): zeroAccess → alertAccess → confirmAccess → readOnly → confirmWrite → noDelete → allow.
 
-Fails closed if patterns.yaml is missing or corrupt.
+### EgressInspector (90)
+- **Deny:** credential patterns (`sk_live_`, `sk-ant-`, `PRIVATE KEY`, …) combined with outbound tools; piping into a shell.
+- **Alert:** HTTP POST, netcat or socat, env dumps, inline interpreters.
+- Bash only.
 
-### EgressInspector (priority 90)
-Monitors outbound data in Bash commands.
+### OutboundConnectorInspector (85)
+- Covers connector tools that send, share, post or change something outside this machine: Gmail send/reply/forward/trash, Drive share/create/update/copy/trash, Calendar create/update/delete/respond, chat-bridge `messages_send` and `permissions_respond`.
+- Each call is logged as a `confirm` event (tool name and argument keys only, never values) and returns `require_approval`.
+- This is the second gate. The first is `permissions.ask` in `settings.json`, which outranks any `allow` wildcard.
+- Read-only connector tools and drafts are not gated.
 
-- **Deny:** Credential patterns (`sk_live_`, `sk-ant-`, etc.) combined with outbound tools
-- **Deny:** Pipe to shell (`| sh`, `| bash`, `| zsh`)
-- **Alert:** HTTP POST, netcat, env dumps, inline interpreters
+### RulesInspector (50) — disabled
+Would send the tool call plus `SECURITY_RULES.md` to a fast model for a BLOCK/ALLOW verdict. The rules file is empty, so it costs nothing. The code is kept for future custom rules.
 
-### RulesInspector (priority 50) — DISABLED
-Previously evaluated tool calls against natural language rules in `SECURITY_RULES.md` via Haiku LLM call (~3s per unique tool call). All rules have been migrated to deterministic inspectors (PatternInspector, EgressInspector, PromptInspector). SECURITY_RULES.md is now empty, which auto-disables RulesInspector at zero cost. The inspector code remains in the pipeline for future use if custom LLM-evaluated rules are needed.
+### PromptInspector (UserPromptSubmit, via PromptGuard)
+- Covers injection (instruction overrides, role reassignment, system impersonation), two-phase exfiltration intent (a sensitive reference *and* outbound intent), evasion (base64, hex) and attempts to disable security.
+- Heuristic only, with no model call. Block-severity patterns return `deny`; warn-severity patterns return `alert`.
 
-### PromptInspector (priority 95)
-Scans user prompts for injection, exfiltration, evasion, and security disable attempts.
-
-- **Injection:** instruction overrides, role reassignment, system impersonation
-- **Exfiltration:** two-phase detection — sensitive data reference + outbound intent (both must match)
-- **Evasion:** base64 decode, hex-encoded payloads
-- **Security disable:** attempts to disable hooks, logging, monitoring
-- Returns `deny` for block-severity patterns, `alert` for warn-severity
-- Heuristic-only — no LLM inference (fast, deterministic, no cost)
-
-### InjectionInspector (priority 80)
-Scans tool output for prompt injection patterns.
-
-- Instruction overrides, system impersonation, hidden instructions, urgency manipulation
-- Returns `require_approval` (PostToolUse cannot block — advisory only)
+### InjectionInspector (PostToolUse, via ContentScanner)
+Scans the output of every tool, MCP connectors included, for instruction overrides, impersonation, hidden instructions and urgency manipulation. PostToolUse cannot block, so it adds a warning to the context and logs the detection.
 
 ---
 
 ## SmartApprover (PermissionRequest)
 
-Three-tier permission model:
+1. **Trusted workspace** (`~/.claude/`, `~/Projects/`, `~/LocalProjects/`): auto-approve, with no model call.
+2. **Other paths:** Haiku classifies the operation as read or write. Reads are auto-approved; writes go to the user. Classifications are cached.
 
-1. **Trusted workspace** (fast path, no LLM): `~/.claude/`, `~/Projects/`, `~/LocalProjects/` → auto-approve
-2. **Read operations**: `ls`, `cat`, `git status`, `rg`, etc. → auto-approve
-3. **Write operations**: everything else → user decides
-
-Caches classification decisions per session.
+SmartApprover only runs when Claude Code would otherwise ask, so it never overrides a PreToolUse `deny` or `ask`.
 
 ---
 
-## Hook Wiring (settings.json)
+## Hook wiring (`settings.json`)
 
-| Event | Hook | Behavior |
-|-------|------|----------|
-| PreToolUse (Bash, Write, Edit, MultiEdit) | `SecurityPipeline.hook.ts` | Pipeline: deny=exit(2), approval=ask, alert=log |
-| PreToolUse (Skill) | Pulse HTTP `/hooks/skill-guard` | Fail-open |
-| PreToolUse (Agent) | Pulse HTTP `/hooks/agent-guard` | Fail-open |
-| PostToolUse (WebFetch, WebSearch) | `ContentScanner.hook.ts` | Advisory injection warning |
-| PermissionRequest (Write\|Edit\|MultiEdit\|Bash) | `SmartApprover.hook.ts` | Auto-approve trusted/read, ask for write |
-| UserPromptSubmit | `PromptGuard.hook.ts` | PromptInspector: injection, exfiltration, evasion |
-| ConfigChange | `ConfigAudit.hook.ts` | Logs settings.json changes |
+| Event | Matcher | Hook |
+|---|---|---|
+| SessionStart | `*` | `SettingsIntegrityCheck`, `CanarySession`, `HookCanary` (among others) |
+| UserPromptSubmit | `*` | `PromptGuard.hook.ts` |
+| PreToolUse | Bash, Read, Write, Edit, MultiEdit, WebFetch, WebSearch | `SecurityPipeline.hook.ts` |
+| PreToolUse | outbound connector tools (explicit list) | `SecurityPipeline.hook.ts` |
+| PreToolUse | Skill, Agent | Pulse `/hooks/skill-guard`, `/hooks/agent-guard` (routing aids; fail-open, not security controls) |
+| PermissionRequest | Write, Edit, MultiEdit, Bash | `SmartApprover.hook.ts` |
+| PostToolUse | `*` (and WebFetch/WebSearch) | `ContentScanner.hook.ts` |
+| ConfigChange | `*` | `ConfigAudit.hook.ts` |
+
+**Connector permissions:** read-only connector tools are listed one by one in `permissions.allow`. Outbound tools are listed in `permissions.ask`. Don't put connector wildcards (`mcp__<server>__*`) in `allow`.
+
+**Unattended jobs:** Pulse `type = "claude"` jobs launch with `--tools ''`, `--strict-mcp-config` and an empty MCP config, plus `ENABLE_CLAUDEAI_MCP_SERVERS=false` (`PAI/PULSE/claude-job.ts`). With nobody present to answer an approval prompt, they get no connectors at all.
 
 ---
 
-## File Map
+## Policy files and how they change
 
-### Hook Entry Points (`~/.claude/hooks/`)
-| File | Event | Purpose |
-|------|-------|---------|
-| `SecurityPipeline.hook.ts` | PreToolUse | Runs inspector pipeline |
-| `ContentScanner.hook.ts` | PostToolUse | Injection scanning |
-| `SmartApprover.hook.ts` | PermissionRequest | Smart permission decisions |
-| `PromptGuard.hook.ts` | UserPromptSubmit | PromptInspector — prompt security |
-
-### Pipeline Core (`~/.claude/hooks/security/`)
 | File | Purpose |
-|------|---------|
-| `types.ts` | InspectionResult, Inspector interface, SecurityEvent |
-| `pipeline.ts` | InspectorPipeline orchestrator |
-| `logger.ts` | Unified security event logging |
+|---|---|
+| `USER/SECURITY/PATTERNS.yaml` | Command patterns and path tiers |
+| `USER/SECURITY/SECURITY_RULES.md` | Natural-language rules for RulesInspector (empty) |
 
-### Inspectors (`~/.claude/hooks/security/inspectors/`)
-| File | Priority | Purpose |
-|------|----------|---------|
-| `PatternInspector.ts` | 100 | Pattern-based command/path validation |
-| `PromptInspector.ts` | 95 | User prompt injection/exfiltration/evasion |
-| `EgressInspector.ts` | 90 | Outbound data monitoring |
-| `InjectionInspector.ts` | 80 | Tool output injection detection |
-| `RulesInspector.ts` | 50 | User-written security rules via LLM (DISABLED — empty rules) |
+**{{PRINCIPAL_NAME}} is the only one who changes security policy.**
+- The policy files, every file under `hooks/security/`, the security hooks themselves and `MEMORY/SECURITY/**` are `readOnly`. PatternInspector enforces this for file tools and for Bash commands that name these paths (read-only command allowlist, symlinks resolved). Shell obfuscation can still evade the Bash check, and SettingsIntegrityCheck is the backstop.
+- `settings.json` and `settings.local.json` are `confirmWrite`.
+- Changes are made by hand and committed through git.
+- There is deliberately **no HTTP write path**. The Pulse dashboard's security page is read-only, and the POST routes for patterns and rules were removed in v4.1.
 
-### Policy Files (`~/.claude/PAI/USER/SECURITY/`)
-| File | Purpose |
-|------|---------|
-| `PATTERNS.yaml` | Block/alert patterns and path protection tiers |
-| `SECURITY_RULES.md` | User-written natural language BLOCK/ALLOW rules |
-| `permission-cache.yaml` | SmartApprover cached classification decisions |
+**Tamper visibility:**
+- `SettingsIntegrityCheck` lists uncommitted changes to `settings.json`, `hooks/security/`, `hooks/*.hook.ts` and `USER/SECURITY/` at every session start.
+- `HookCanary` compares hook files against git HEAD.
+- The nightly auto-commit excludes those same paths, so an unreviewed change stays visible until {{PRINCIPAL_NAME}} commits it.
+
+**Credentials in the environment:** the shell exports no API keys, because every Bash-tool subprocess inherits the session's environment. A tool fetches the one key it needs from passage at call time (`PAI/TOOLS/lib/secrets.ts`: env override first, then `passage show api/<name>`). `SettingsIntegrityCheck` warns at session start if any `*_API_KEY`/`*_TOKEN` is in the environment, exempting Claude Code's own `CLAUDE_CODE_*` tokens and the Anthropic credential a backend wrapper sets with `ANTHROPIC_BASE_URL`.
 
 ---
 
-## Observatory Dashboard
+## Audit trail
 
-The security page at `http://localhost:31337/security` provides a visual interface for managing the security system.
+Every security event is written to `MEMORY/SECURITY/YYYY/MM/security-{eventType}-{summary}-{timestamp}.jsonl`. Each file holds one event with: timestamp, sessionId, eventType (`block`, `confirm`, `alert`, `allow`, `injection` or `exfiltration`), inspector, tool, target, reason and actionTaken.
 
-**Tabs:**
-- **Policy** — Edit PATTERNS.yaml: blocked/alert/trusted commands, path protection tiers, security rules preview, injection defense patterns, PromptGuard categories
-- **Rules** — Edit SECURITY_RULES.md: full textarea editor with save button
-- **Events** — Recent security events from `MEMORY/SECURITY/YYYY/MM/`
-- **Hooks** — Hook health status with expandable descriptions
+**Who reads the log:**
+- Canary trips page as P0.
+- The nightly brief counts events by type.
 
-**Architecture visual** at the top shows the inspector pipeline flow, other hooks (ContentScanner, SmartApprover, PromptGuard), and file paths with edit buttons.
-
-**Deployment:**
-```bash
-cd ~/.claude/PAI/PULSE/Observability && bun run build
-launchctl stop com.pai.pulse && launchctl start com.pai.pulse
-# Then Cmd+Shift+R in browser
-```
-
-Pulse serves the dashboard from `Pulse/Observability/out` (configured in PULSE.toml).
-Do NOT use `kill` to restart Pulse — launchd auto-restarts it with stale code. Always use `launchctl stop/start`.
-
----
-
-## Policy Control
-
-{{PRINCIPAL_NAME}} is the ONLY entity that can modify security policy. All security files are `readOnly`.
-
-| What | File | Effect |
-|------|------|--------|
-| Command block/alert patterns | `patterns.yaml` → `bash.blocked/alert` | Immediate |
-| File path protections | `patterns.yaml` → `paths.*` | Immediate |
-| Natural language rules | `SECURITY_RULES.md` | Immediate (cached per session) |
-| AI behavioral rules | `CLAUDE.md` | Next session |
-| Hook wiring | `settings.json` → `hooks` | Immediate |
-
----
-
-## Audit Trail
-
-All security events log to `MEMORY/SECURITY/YYYY/MM/` with descriptive filenames:
-- `security-block-*` — denied operations
-- `security-confirm-*` — prompted operations
-- `security-alert-*` — logged but allowed
-- `prompt-guard-*` — UserPromptSubmit scan results
-
-The `MEMORY/SECURITY/**` path is `readOnly` — the AI can create new logs but cannot modify existing ones.
+The log is `readOnly` to file tools, so new events can be added but existing ones can't be edited.
 
 ---
 
 ## Limitations
 
 | Limitation | Why |
-|------------|-----|
-| Bash can bypass file-tool path controls | `cat`, `echo >` via Bash are not subject to path-tier enforcement for Read/Write tools |
-| PostToolUse cannot block | Content is already in conversation; scanner can only warn |
-| Multi-step attacks invisible | Pipeline checks one tool call at a time |
-| Pattern matching is incomplete | Regex cannot cover all shell obfuscation |
-| RulesInspector adds latency | ~1-2s per unique tool call when SECURITY_RULES.md exists |
-| SmartApprover heuristic-only | Read/write classification is pattern-based, not LLM-based |
-| MCP tool gaps | `mcp__*` wildcard doesn't match plugin-sourced tools |
+|---|---|
+| PostToolUse can't block | Content is already in context. ContentScanner can only warn. |
+| One call at a time | Multi-step attacks spread over several individually-safe calls are invisible to the pipeline. |
+| Regex is incomplete | Shell obfuscation (variable expansion, eval, encoding) can evade patterns. |
+| Bash egress is pattern-checked, not gated | A steered agent can still reach the network through Bash in ways EgressInspector only alerts on. |
+| Browser automation is an outbound channel | Navigating to an attacker URL can carry data in the URL. |
+| Same-user code is out of scope | Anything already running as this user can edit files outside the hooks' view. |
 
 ---
 
 ## Interpretation rules of thumb
 
-Notes on how to read findings during security work — not Bash patterns (those live in `USER/SECURITY/PATTERNS.yaml`), but framings that prevent miscategorization.
-
 ### Residual `voice_id` strings are NOT secrets
 
-PAI removed its text-to-speech integration on 2026-08-08. Any leftover `voice_id` strings (e.g., `fTtv3eikoepIosk8dTZ5`) still sitting in old skills, configs, or archived docs are inert public identifiers, not credentials. Never flag them as P0 credential leaks; they are at most dead-config cleanup findings.
+PAI removed its text-to-speech integration on 2026-08-08. Leftover `voice_id` strings in old skills, configs or archived docs are inert public identifiers, not credentials. Never flag them as P0 credential leaks. At most they're dead-config cleanup.

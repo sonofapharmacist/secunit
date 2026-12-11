@@ -1,0 +1,4 @@
+{
+  "prompt": "Implement the rate limiter described in SPEC.md in src/limiter.ts. Follow every rule in the spec exactly. Write thorough tests in tests/ (use an injected clock) and run `bun test` until everything passes.",
+  "hidden_tests": 10
+}

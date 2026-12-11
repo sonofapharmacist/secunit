@@ -274,11 +274,12 @@ case "${_backend_url:-}" in
                 _context_window="1M"
                 ;;
             *5.3*)
-                # GLM-5.3: same base as 5.2 (1M nominal) but practical serving
-                # window is ~200K (VentureBeat spec + Cursor forum empirical,
-                # 2026-08-15). 200K until a serving path verifiably honors 1M.
-                context_max=200000
-                _context_window="200K"
+                # GLM-5.3: 1M nominal. Direct probes on 2026-08-16 returned 200 OK at
+                # 156K, 250K, 500K and 949K input tokens (backends/glm.sh, ISA
+                # 20260816-010534_statusline-context-desync). The earlier 200K guess
+                # here made the gauge read ~5x high (finding 82b387f2).
+                context_max=1000000
+                _context_window="1M"
                 ;;
             *)
                 context_max=128000
@@ -1324,80 +1325,6 @@ else
 fi
 printf "${SLATE_600}%s${RESET}\n" "$SEP_DASHED"
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# LINE: STATE METER — dimension meters toward Ideal State
-# Reads PAI/USER/TELOS/PAI_STATE.json (written by ComputeGap.ts on a schedule).
-# Falls back to placeholder values if the state file is missing.
-# Format: STATE: HEALTH 68%│CREATIVE 31%│FREEDOM 78%│RELATIONSHIPS 84%│FINANCIAL 42%
-# Suppressed on work-profile machines (no personal TELOS data → no meaningful
-# STATE). The CC/PAI/ALG/SK version banner below is unconditional — it's not
-# personal data, so it renders on work profile too.
-# ═══════════════════════════════════════════════════════════════════════════════
-
-if ! _is_work_profile; then
-
-_dim_color() {
-    # Blue-family gradient — navy → light blue across dimensions
-    case "$1" in
-        health)        printf '\033[38;2;56;189;248m' ;;   # sky — bright cyan-blue
-        money)         printf '\033[38;2;37;99;235m' ;;    # royal blue
-        freedom)       printf '\033[38;2;59;130;246m' ;;   # blue
-        relationships) printf '\033[38;2;96;165;250m' ;;   # medium-light
-        creative)      printf '\033[38;2;147;197;253m' ;;  # light blue
-        *)             printf '%b' "$SLATE_400" ;;
-    esac
-}
-_tier_color() {
-    # Tier signal via blue intensity — brighter = closer to ideal.
-    # Non-numeric values (e.g. "N/A" before the user has populated TELOS) get
-    # the muted slate to read as "no signal yet" rather than "low score".
-    local pct="${1%%.*}"
-    case "$pct" in
-        ''|*[!0-9]*) printf '\033[38;2;100;116;139m'; return ;;  # muted — not a number
-    esac
-    if   [ "$pct" -ge 75 ]; then printf '\033[38;2;219;234;254m'  # brightest (near-ideal)
-    elif [ "$pct" -ge 50 ]; then printf '\033[38;2;96;165;250m'   # medium blue
-    else                         printf '\033[38;2;100;116;139m'  # muted slate-blue (far from ideal)
-    fi
-}
-
-_PAI_STATE_JSON="$PAI_DIR/USER/TELOS/PAI_STATE.json"
-_dims=(health creative freedom relationships money)
-_labels=(HEALTH CREATIVE FREEDOM RELATIONS FIN)
-# Fresh installs have no TELOS data yet — show N/A so the line reads "no signal"
-# instead of misleadingly looking like real numbers. ComputeGap.ts populates
-# PAI_STATE.json once the user runs /interview and rates dimensions.
-declare -a _pcts=(N/A N/A N/A N/A N/A)
-
-if [ -f "$_PAI_STATE_JSON" ]; then
-    IFS=$'\t' read -r _state_health _state_creative _state_freedom _state_relationships _state_money <<< "$(
-        jq -r '[.dimensions.HEALTH.value, .dimensions.CREATIVE.value, .dimensions.FREEDOM.value, .dimensions.RELATIONS.value, .dimensions.FIN.value] | map(if . then (. * 10 | tostring) else "" end) | @tsv' "$_PAI_STATE_JSON" 2>/dev/null
-    )"
-    [ -n "$_state_health" ] && [ "$_state_health" != "null" ] && _pcts[0]="${_state_health%%.*}"
-    [ -n "$_state_creative" ] && [ "$_state_creative" != "null" ] && _pcts[1]="${_state_creative%%.*}"
-    [ -n "$_state_freedom" ] && [ "$_state_freedom" != "null" ] && _pcts[2]="${_state_freedom%%.*}"
-    [ -n "$_state_relationships" ] && [ "$_state_relationships" != "null" ] && _pcts[3]="${_state_relationships%%.*}"
-    [ -n "$_state_money" ] && [ "$_state_money" != "null" ] && _pcts[4]="${_state_money%%.*}"
-fi
-
-printf "${SLATE_500}STATE:${RESET} "
-for _i in "${!_dims[@]}"; do
-    _dc=$(_dim_color "${_dims[$_i]}")
-    _tc=$(_tier_color "${_pcts[$_i]}")
-    # Append "%" only for numeric values; N/A renders bare so it reads as "no data".
-    _val="${_pcts[$_i]}"
-    case "$_val" in
-        ''|*[!0-9]*) _suffix="" ;;
-        *)           _suffix="%" ;;
-    esac
-    printf "%b%s${RESET} %b%s%s${RESET}" "$_dc" "${_labels[$_i]}" "$_tc" "$_val" "$_suffix"
-    [ "$_i" -lt $((${#_dims[@]} - 1)) ] && printf " ${SLATE_600}│${RESET} "
-done
-printf "\n"
-sep
-
-fi  # end _is_work_profile gate (STATE meters only)
-
 printf "${SLATE_400}CLI:${RESET} ${PAI_A}${cc_version}${RESET} ${SLATE_600}│${RESET} ${SLATE_500}SECU:${PAI_A}${PAI_VERSION}${RESET} ${SLATE_400}ALG:${PAI_A}${ALGO_VERSION}${RESET} ${SLATE_600}│${RESET} ${WIELD_ACCENT}SKILLS:${RESET} ${SLATE_300}${public_skills}${RESET}\n"
 sep
 
@@ -1533,10 +1460,10 @@ case "${_backend_url:-}" in
     *openrouter*)    _active_backend="OPENROUTER" ;;
     # localhost proxy: distinguish by what the proxy is serving. M3 proxy
     # (minimax-or.sh) sets ANTHROPIC_DEFAULT_SONNET_MODEL=claude-m3-cache-test
-    # and OPENROUTER_API_KEY. Fall back to "LOCAL" only when neither signal
-    # matches — true local model (Ollama, llama-server, etc.).
+    # (the key itself is no longer exported from .bashrc). Fall back to "LOCAL" when
+    # the marker is absent — true local model (Ollama, llama-server, etc.).
     *localhost*|*127.0.0.1*)
-        if [ "${ANTHROPIC_DEFAULT_SONNET_MODEL:-}" = "claude-m3-cache-test" ] || [ -n "${OPENROUTER_API_KEY:-}" ]; then
+        if [ "${ANTHROPIC_DEFAULT_SONNET_MODEL:-}" = "claude-m3-cache-test" ]; then
             _active_backend="M3 (OpenRouter)"
         else
             _active_backend="LOCAL"

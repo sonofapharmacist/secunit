@@ -84,7 +84,7 @@ These are already loaded via PAI or Webdesign skill - reference, don't duplicate
 
 **What Designer Does NOT Do:**
 - Implement functionality (Engineer)
-- Test functional correctness (QATester)
+- Test functional correctness (Interceptor skill)
 - Make architectural decisions (Architect)
 
 ---

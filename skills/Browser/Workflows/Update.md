@@ -32,10 +32,10 @@ agent-browser --session update-test screenshot /tmp/update-test.png
 agent-browser open https://example.com && agent-browser screenshot /tmp/oneshot-test.png
 ```
 
-### 4. Verify BrowserAgent
+### 4. Verify agent dispatch
 
 ```
-Agent(subagent_type="BrowserAgent", prompt="Navigate to https://example.com. Take a snapshot. Report page title.")
+Agent(subagent_type="general-purpose", prompt="Use agent-browser to open https://example.com, take a snapshot, and report the page title.")
 ```
 
 ### 5. Verify Stories and Recipes
@@ -52,7 +52,7 @@ ls ~/.claude/skills/Browser/Recipes/*.md
 # Version: 8.0.0
 # Headless: agent-browser (Rust CLI daemon, headless default)
 # One-shot: agent-browser open <url> && agent-browser screenshot <path>
-# Agents: BrowserAgent, UIReviewer (both headless agent-browser)
+# Agents: general-purpose (BrowserAgent/UIReviewer archived 2026-12-10)
 # Orchestration: ReviewStories, Automate
 # Custom code: NONE
 ```

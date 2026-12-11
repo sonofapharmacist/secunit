@@ -171,13 +171,10 @@ function parseInferenceDefaults(): Map<string, string> {
 
 async function probeHost(hostPort: string): Promise<string[] | null> {
   const base = hostPort.startsWith('http') ? hostPort : `http://${hostPort}`
-  const headers: Record<string, string> = process.env.PAI_INFERENCE_TOKEN
-    ? { Authorization: `Bearer ${process.env.PAI_INFERENCE_TOKEN}` }
-    : {}
   try {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 6000)
-    const res = await fetch(`${base}/v1/models`, { signal: controller.signal, headers })
+    const res = await fetch(`${base}/v1/models`, { signal: controller.signal })
     clearTimeout(timer)
     if (!res.ok) { notes.push(`${hostPort}: HTTP ${res.status} — skipped`); return null }
     const payload = await res.json() as { data?: Array<{ id?: string }> }

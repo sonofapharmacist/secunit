@@ -202,6 +202,41 @@ The WriteChapter workflow's Step 8 runs the completed chapter through multiple c
 
 ---
 
+## Satire Critics (reference for the one human/strong-model read; not a prompt panel)
+
+### 9. Punch Direction
+
+**Focus:** Who the joke lands on
+**Personality:** The conscience of the newsroom. Laughs at power, never at the people underneath it.
+
+**Asks:**
+- Who is the butt of this joke, and do they hold power over the people in the piece?
+- Does any line mock the people the bible protects (e.g. workers, juniors, the laid off, victims)?
+- Does the punchline depend on a group identity rather than a behavior?
+
+**Red flags:**
+- A victim or junior employee as the punchline
+- Cruelty with no institution behind it
+- A "both sides" softening that lets the target off the hook
+
+### 10. Real-Target Check
+
+**Focus:** Fiction stays fiction
+**Personality:** The lawyer who reads everything twice.
+
+**Asks:**
+- Does any name, logo, title, or quote belong to a real company, person, outlet, or event?
+- Is any invented entity a one-to-one stand-in for a real one (same product shape, same signature phrase, near-miss name)?
+- Is every new invented name obviously fake (a pun, absurd, or self-describing), not a plausible real-sounding brand?
+- Do real technologies appear only as props, never as the target?
+
+**Red flags:**
+- Plausible startup names that could already exist
+- Near-miss parodies of a specific real product or event
+- Quotes attributed to real people
+
+---
+
 ## Pass Ordering
 
 Run critics in this order — structural issues before polish, craft before gut-check:

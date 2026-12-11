@@ -42,6 +42,13 @@ ENDPOINTS = {
         "passage_key": "api/anthropic",
         "is_reasoning": False,
     },
+    "haiku55": {
+        "name": "Claude Haiku 5.5 (Anthropic native, launched 2026-10-07)",
+        "url": "https://api.anthropic.com/v1/messages",
+        "model": "claude-haiku-5-5",
+        "passage_key": "api/anthropic",
+        "is_reasoning": False,
+    },
     "opus55": {
         "name": "Claude Opus 5.5 (Anthropic native, launched 2026-09-22)",
         "url": "https://api.anthropic.com/v1/messages",
@@ -374,12 +381,14 @@ def call_anthropic(target_key: str, prompt: str, max_tokens: int, is_reasoning: 
     # Sonnet 5 hit stop_reason=max_tokens (empty text) on task-level caps tuned for
     # non-reasoning chat models — confirmed 2026-09-22. Same per-model headroom bump
     # as GLM-5.3 above, scoped to this model only.
+    # Raised to +8192 2026-10-13: at +2048, C1 and R4 still returned zero text (all thinking).
     if cfg["model"] == "claude-sonnet-5":
-        payload["max_tokens"] = payload["max_tokens"] + 2048
+        payload["max_tokens"] = payload["max_tokens"] + 8192
     # Sonnet 5.5 runs adaptive thinking by default; on C5/C6 the (omitted) thinking
     # trace ate the whole task cap and returned zero text (stop_reason=max_tokens,
     # confirmed 2026-10-02 raw probe). C5 needed +8192 to reach end_turn. Model-scoped.
-    if cfg["model"] == "claude-sonnet-5-5":
+    # Opus 5.5 too: C4-C6 and R3/R5/R6 hit max_tokens at task caps, +8192 clears all (2026-10-13 probe).
+    if cfg["model"] in ("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"):
         payload["max_tokens"] = payload["max_tokens"] + 8192
 
     data = json.dumps(payload).encode()

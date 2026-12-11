@@ -17,6 +17,7 @@ import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
 import { writeFile, readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
+import { getSecret } from "../../../PAI/TOOLS/lib/secrets";
 
 // ============================================================================
 // Environment Loading
@@ -702,7 +703,7 @@ async function generateWithNanoBanana(prompt: string, size: ReplicateSize, outpu
 }
 
 async function generateWithGPTImage(prompt: string, size: OpenAISize, output: string): Promise<string> {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = getSecret("OPENAI_API_KEY", "api/openai");
   if (!apiKey) {
     throw new CLIError("Missing environment variable: OPENAI_API_KEY");
   }
@@ -736,7 +737,7 @@ async function generateWithGPTImage2(
   n: number,
   outputBase: string
 ): Promise<string[]> {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = getSecret("OPENAI_API_KEY", "api/openai");
   if (!apiKey) {
     throw new CLIError("Missing environment variable: OPENAI_API_KEY");
   }

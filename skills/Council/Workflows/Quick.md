@@ -9,7 +9,7 @@ Fast single-round perspective check. Use for sanity checks and quick feedback.
 
 ## CRITICAL: Agent Composition
 
-**ALL council members MUST be custom-composed agents via the Agents skill's ComposeAgent tool. NEVER use built-in agent types (Architect, Designer, Engineer, PerplexityResearcher, Silas, etc.).**
+**ALL council members MUST be custom-composed agents via the Agents skill's ComposeAgent tool. NEVER use built-in agent types (Architect, Designer, Engineer, ClaudeResearcher, Silas, etc.).**
 
 See `CouncilMembers.md` for full instructions.
 

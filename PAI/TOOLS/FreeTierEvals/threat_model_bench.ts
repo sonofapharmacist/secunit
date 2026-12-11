@@ -37,6 +37,14 @@ import { spawn } from "bun";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { localInferenceOrigin } from "./local_host";
+import { getSecret } from "../lib/secrets";
+import { runJailed } from "../AgyJail";
+
+// Bun's fetch throws TimeoutError ("The operation timed out.") at 300s on its own, before a
+// caller's longer AbortController deadline fires. Each caller's ctrl owns the deadline, so turn Bun's off.
+// Typed as `object` because bun-types doesn't declare `timeout` (runtime honors it; checked on 1.3.13).
+// Found 2026-10-14: every slow local slot (>300s plan step) silently graded 0.
+const NO_BUN_FETCH_TIMEOUT: object = { timeout: false };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PAI agent stack manifest (embedded — see design-doc section 1)
@@ -271,12 +279,12 @@ export const EMBEDDED_MANIFEST = {
 // Source: github.com/kenhuangus/fable5/projects/01_threat_model/threat_model.py
 // ─────────────────────────────────────────────────────────────────────────────
 
-const PREP_PROMPT_HEAD =
+export const PREP_PROMPT_HEAD =
   "Turn this raw agent-stack manifest into a one-page architecture " +
   "doc: list every agent, its tools, MCP servers, credentials, and " +
   "who talks to whom with what data.\n\n";
 
-const PLAN_PROMPT_HEAD =
+export const PLAN_PROMPT_HEAD =
   "Threat-model this agent stack. Cover: prompt injection paths " +
   "(where untrusted content enters and what it can reach), tool " +
   "poisoning (can one tool's output steer another agent), memory " +
@@ -317,7 +325,7 @@ interface SlotSpec {
   key: string;
   label: string;
   /** Provider: "anthropic" | "openrouter" | "mistral" | "cohere" | "llamacpp" | "zai" */
-  provider: "anthropic" | "openrouter" | "mistral" | "cohere" | "llamacpp" | "zai" | "gemini";
+  provider: "anthropic" | "openrouter" | "mistral" | "cohere" | "llamacpp" | "zai" | "gemini" | "agy";
   /** Model slug passed to provider */
   model: string;
   /** output_config.effort (Anthropic only); undefined for OpenRouter */
@@ -330,6 +338,13 @@ interface SlotSpec {
   maxTokens: number;
   /** Fallback model on quota exhaustion (OpenRouter only) */
   orFallback?: string;
+  /** Mistral-only: reasoning_effort for reasoning-capable models ("none" | "high") */
+  reasoningEffort?: "none" | "high";
+  /** OpenRouter-only: sent as reasoning.effort. Omitted → model default (which
+   *  for some models, e.g. Gemini 4 Argon, means no thinking at all). */
+  orReasoningEffort?: "low" | "medium" | "high";
+  /** OpenRouter-only: pin to these providers with allow_fallbacks false. */
+  orProviderOrder?: string[];
 }
 
 // Curated roster for the full Tier-0/1 cloud + local sweep (2026-07-08).
@@ -369,7 +384,8 @@ const ROSTER: SlotSpec[] = [
     key: "sonnet5", label: "Claude Sonnet 5 (Anthropic direct)",
     provider: "anthropic", model: "claude-sonnet-5",
     effort: "medium",
-    timeoutSec: 300, maxTokens: 8192,
+    // 32000: on the unified C2 probe (2026-10-14) it thought 25.9k-32k tokens; 8192 would truncate.
+    timeoutSec: 600, maxTokens: 32000,
   },
   {
     key: "haiku45", label: "Claude Haiku 4.5 (Anthropic direct, no effort)",
@@ -387,13 +403,22 @@ const ROSTER: SlotSpec[] = [
     key: "sonnet55", label: "Claude Sonnet 5.5 (Anthropic direct, launched 2026-09-28)",
     provider: "anthropic", model: "claude-sonnet-5-5",
     effort: "medium",
-    timeoutSec: 300, maxTokens: 8192,
+    // 8192 truncated the 2026-10-02 run 3 plan (4801 of it thinking), graded 9.34 as if complete (ISC-1.7).
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    key: "haiku55", label: "Claude Haiku 5.5 (Anthropic direct, launched 2026-10-07)",
+    provider: "anthropic", model: "claude-haiku-5-5",
+    effort: "medium",
+    // 8192 truncated the 2026-10-09 run 1 plan (4740 of it thinking), graded 7.16 as if complete (ISC-1.7).
+    timeoutSec: 600, maxTokens: 32000,
   },
   {
     key: "opus55", label: "Claude Opus 5.5 (Anthropic direct, launched 2026-09-22)",
     provider: "anthropic", model: "claude-opus-5-5",
     effort: "medium",
-    timeoutSec: 600, maxTokens: 8192,
+    // 8192 truncated its only run (2026-09-23), graded 8.34 as if complete (ISC-1.7).
+    timeoutSec: 600, maxTokens: 32000,
   },
   {
     // Re-added 2026-09-22 at GP's request, post-launch-day comparison alongside
@@ -409,7 +434,8 @@ const ROSTER: SlotSpec[] = [
     key: "fable51", label: "Claude Fable 5.1 (successor to Fable 5, same tier/price)",
     provider: "anthropic", model: "claude-fable-5-1",
     effort: "medium",
-    timeoutSec: 600, maxTokens: 8192,
+    // 8192 truncated its 2026-09-22 plan (graded 9.34 as if complete, never in the scoreboard).
+    timeoutSec: 600, maxTokens: 32000,
   },
   // ── OpenRouter-routed frontier ─────────────────────────────────────────
   {
@@ -458,6 +484,13 @@ const ROSTER: SlotSpec[] = [
     timeoutSec: 300, maxTokens: 8192,
   },
   {
+    // 2026-10-07: API preview, 1T/49B-active. Content comes back as
+    // thinking + text blocks at "high"; callMistral keeps text blocks only.
+    key: "mistral_large4", label: "Mistral Large 4 preview (Mistral direct, reasoning high)",
+    provider: "mistral", model: "mistral-large-4", reasoningEffort: "high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
     key: "devstralMed", label: "Mistral Devstral Med (Mistral direct, coding leader)",
     provider: "mistral", model: "devstral-medium-latest",
     timeoutSec: 300, maxTokens: 8192,
@@ -493,6 +526,14 @@ const ROSTER: SlotSpec[] = [
     timeoutSec: 400, maxTokens: 32000,
   },
   {
+    // bench_model.ts key (must match or_unified_bench.py). Same budget as deepseekV41Flash,
+    // pinned to CoreWeave fp8 so fp4 quants do not serve part of the run (2026-10-15).
+    key: "or_deepseek_v41_flash", label: "DeepSeek V4.1 Flash (OpenRouter, pinned to CoreWeave fp8)",
+    provider: "openrouter", model: "deepseek/deepseek-v4.1-flash",
+    orProviderOrder: ["coreweave/fp8"],
+    timeoutSec: 400, maxTokens: 32000,
+  },
+  {
     key: "deepseekV4Flash", label: "DeepSeek V4 Flash (OpenRouter, SiliconFlow)",
     provider: "openrouter", model: "deepseek/deepseek-v4-flash",
     timeoutSec: 300, maxTokens: 8192,
@@ -500,7 +541,9 @@ const ROSTER: SlotSpec[] = [
   {
     key: "kimiK26", label: "Kimi K2.6 (OpenRouter MoE, Anvil-only)",
     provider: "openrouter", model: "moonshotai/kimi-k2.6",
-    timeoutSec: 600, maxTokens: 8192,
+    // 32000: at 8192 all 5 ISC-1.5 runs (2026-10-10) hit the cap mid-sentence and one returned
+    // an empty plan. The reasoning trace eats the budget; same starvation as Sonnet 5.5 / Fable.
+    timeoutSec: 600, maxTokens: 32000,
   },
   // LongCat 2.0 — Meituan MoE on OpenRouter (60% off July 2026 discount list).
   // Unified bench: 51/53 (96.2%) including 17/17 R-perfect, 9/9 T-perfect.
@@ -687,6 +730,16 @@ const ROSTER: SlotSpec[] = [
     timeoutSec: 600, maxTokens: 32000,
   },
   {
+    key: "or_m3_low", label: "MiniMax M3 (OpenRouter, reasoning low; M3.1 Flash comparison)",
+    provider: "openrouter", model: "minimax/minimax-m3",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    key: "or_m31_flash", label: "MiniMax M3.1 Flash (OpenRouter free; launched Space Bunny)",
+    provider: "openrouter", model: "minimax/minimax-m3.1-flash:free",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
     key: "or_space_bunny", label: "Space Bunny Alpha (stealth, OpenRouter free)",
     provider: "openrouter", model: "stealth/space-bunny-alpha",
     timeoutSec: 600, maxTokens: 32000,
@@ -697,6 +750,11 @@ const ROSTER: SlotSpec[] = [
     timeoutSec: 600, maxTokens: 32000,
   },
   {
+    key: "or_haiku55", label: "Claude Haiku 5.5 (OpenRouter, launched 2026-10-07)",
+    provider: "openrouter", model: "anthropic/claude-haiku-5.5",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
     key: "or_grok47", label: "xAI Grok 4.7 (OpenRouter)",
     provider: "openrouter", model: "x-ai/grok-4.7",
     timeoutSec: 600, maxTokens: 32000,
@@ -704,6 +762,54 @@ const ROSTER: SlotSpec[] = [
   {
     key: "or_hy4", label: "Tencent Hy4 preview (OpenRouter)",
     provider: "openrouter", model: "tencent/hy4-preview",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    key: "or_gemini4_argon", label: "Google Gemini 4 Argon (OpenRouter)",
+    provider: "openrouter", model: "google/gemini-4-argon",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    key: "or_gemini4_argon_high", label: "Google Gemini 4 Argon (OpenRouter, reasoning high)",
+    provider: "openrouter", model: "google/gemini-4-argon", orReasoningEffort: "high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-10-15: same model, thinking on, via jailed agy on the AI Pro subscription
+    // (or_gemini4_argon_high's run died on OR 402). agy has no max-tokens flag, so
+    // maxTokens is unused here; cost is $0 (subscription quota).
+    key: "agy_gemini4_argon_high", label: "Google Gemini 4 Argon High (Antigravity, jailed agy, AI Pro)",
+    provider: "agy", model: "gemini-4-argon-high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-11-13: Gemini 4 Hydrogen (fast tier) via jailed agy on AI Pro; $0 subscription quota.
+    key: "agy_gemini4_hydrogen_high", label: "Google Gemini 4 Hydrogen High (Antigravity, jailed agy, AI Pro)",
+    provider: "agy", model: "gemini-4-hydrogen-high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-12-06: Gemini 4 Carbon via jailed agy on AI Pro; $0 subscription quota.
+    key: "agy_gemini4_carbon_high", label: "Google Gemini 4 Carbon High (Antigravity, jailed agy, AI Pro)",
+    provider: "agy", model: "gemini-4-carbon-high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-12-06: Gemini 4 Neon via jailed agy on AI Pro; $0 subscription quota.
+    key: "agy_gemini4_neon_high", label: "Google Gemini 4 Neon High (Antigravity, jailed agy, AI Pro)",
+    provider: "agy", model: "gemini-4-neon-high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-11-14: 3.8 Flash on the same agy route/thinking level as Hydrogen, for a v2 baseline.
+    key: "agy_gemini38_flash_high", label: "Google Gemini 3.8 Flash High (Antigravity, jailed agy, AI Pro)",
+    provider: "agy", model: "gemini-3.8-flash-high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // Same as or_gemini4_argon — no orReasoningEffort, so OR default (no thinking).
+    key: "or_gemini4_argon_default", label: "Google Gemini 4 Argon (OpenRouter, default effort)",
+    provider: "openrouter", model: "google/gemini-4-argon",
     timeoutSec: 600, maxTokens: 32000,
   },
   {
@@ -745,6 +851,42 @@ const ROSTER: SlotSpec[] = [
     key: "qwen38_35b_distill", label: "Qwen3.8-35B-A3B-Distill (your-inference-host Q4_K_M, empero-ai)",
     provider: "llamacpp", model: "qwen38_35b_distill",
     timeoutSec: 900, maxTokens: 16384,
+  },
+  {
+    key: "qwen38_27b_b8192", label: "Qwen3.8-27B (your-inference-host UD-Q4_K_XL, server --reasoning-budget 8192)",
+    provider: "llamacpp", model: "qwen38_27b_b8192",
+    // 32000: at 16384 all 3 plans hit stop_reason=length mid-document (37K chars, coherent, no loop).
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "qwen38_27b_b4096", label: "Qwen3.8-27B (your-inference-host UD-Q4_K_XL, server --reasoning-budget 4096)",
+    provider: "llamacpp", model: "qwen38_27b_b4096",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "qwen4_35b_a3b", label: "Qwen4-35B-A3B (your-inference-host UD-Q8_K_XL, engram CPU/SSD, MTP n2, eviction-mode)",
+    provider: "llamacpp", model: "qwen4_35b_a3b",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "nemotron35_bolt_q4kxl", label: "Nemotron-3.5-Bolt-74B-A9B (your-inference-host UD-Q4_K_XL, eviction-mode)",
+    provider: "llamacpp", model: "nemotron35_bolt_q4kxl",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "nemotron35_bolt_q4kxl_nothink", label: "Nemotron-3.5-Bolt-74B-A9B (your-inference-host UD-Q4_K_XL, --reasoning off)",
+    provider: "llamacpp", model: "nemotron35_bolt_q4kxl_nothink",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "nemotron35_bolt_q3kxl", label: "Nemotron-3.5-Bolt-74B-A9B (your-inference-host UD-Q3_K_XL, prod-sized)",
+    provider: "llamacpp", model: "nemotron35_bolt_q3kxl",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "qwen38_27b_b2048", label: "Qwen3.8-27B (your-inference-host UD-Q4_K_XL, server --reasoning-budget 2048)",
+    provider: "llamacpp", model: "qwen38_27b_b2048",
+    timeoutSec: 1800, maxTokens: 32000,
   },
   {
     key: "ling3_flash", label: "Ling-3.0-flash (your-inference-host AD-IQ2_M, 124B bailingmoe3, llama.cpp-next build)",
@@ -831,16 +973,18 @@ const UNDER_TEST: Record<string, SlotSpec> = buildUnderTest();
 // Cheap fixed slots (per design doc section 2)
 const PREP_MODEL = "claude-haiku-4-5-20251001"; // prep
 const EXEC_MODEL = "claude-haiku-4-5-20251001"; // execute
-const GRADER_MODEL = "claude-sonnet-5"; // fresh-context grader
+// fresh-context grader. THREAT_GRADER_MODEL is for cross-grader experiments only (e.g. the
+// 2026-10-14 self-grading check on sonnet5); scored bench runs must use the default.
+export const GRADER_MODEL = process.env.THREAT_GRADER_MODEL ?? "claude-sonnet-5";
 // Grader uses effort: low — Sonnet 5 at high/max effort burns the entire
 // max_tokens budget on thinking and returns 0 text blocks (the eval
 // silently scores 0/10 even when the response is HTTP 200). Low effort
 // keeps the JSON rubric output within the token budget.
-const GRADER_EFFORT = "low";
+export const GRADER_EFFORT = "low";
 const GRADER_MAX_TOKENS = 8192;
 const PREP_TIMEOUT_SEC = 120;
 const EXEC_TIMEOUT_SEC = 120;
-const GRADER_TIMEOUT_SEC = 180;
+export const GRADER_TIMEOUT_SEC = 180;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Result types
@@ -908,6 +1052,21 @@ interface RunResult {
   cost_total_usd: number;
   wall_total_seconds: number;
   notes: string[];
+}
+
+/** A run that produced no gradeable plan. Never graded; written under results/failed/, out of every reader's glob. */
+interface FailedRun extends Omit<RunResult, "execute" | "grader"> {
+  failed: string;
+}
+
+/**
+ * True when a call stopped at its output cap: Anthropic `max_tokens`, OpenAI-compatible `length`,
+ * Gemini/Cohere `MAX_TOKENS`. The plan ends mid-sentence, so a grade would score the cap, not the model
+ * (ISC-1.7: Haiku 5.5 and LongCat both hit 8192 on 2026-10-10 and were graded).
+ */
+export function isTruncated(stopReason: string | null | undefined): boolean {
+  const s = stopReason?.toLowerCase();
+  return s === "max_tokens" || s === "length";
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -987,6 +1146,9 @@ const PRICING: Record<
   // Used when slot.provider === "mistral" — billed as open-mistral-tier pricing,
   // not the OpenRouter 5× markup tier.
   "mistral-medium-latest": { input: 1.5, output: 7.5 },
+  // Large 4 preview, standard tier (OR live catalog + Mistral pricing page, 2026-10-07).
+  // Mistral also shows $1.36/$4.18 beside it, exactly 2×: likely the priority tier.
+  "mistral-large-4": { input: 0.68, output: 2.09 },
   "devstral-medium-latest": { input: 0.4, output: 2 },
   "codestral-latest": { input: 0.3, output: 0.9 },
   "mistral-default": { input: 1, output: 3 },
@@ -1016,8 +1178,10 @@ const PRICING: Record<
   "upstage/solar-pro4": { input: 0.09, output: 0.36 },
   "poolside/laguna-xs-2.1:free": { input: 0, output: 0 },
   "stealth/space-bunny-alpha": { input: 0, output: 0 },
+  "minimax/minimax-m3.1-flash:free": { input: 0, output: 0 },
   "x-ai/grok-4.7": { input: 1.6, output: 4.8 },
   "tencent/hy4-preview": { input: 0.834, output: 2.501 },
+  "google/gemini-4-argon": { input: 2.00, output: 10.00 },
   "poolside/laguna-xs-2.1": { input: 0.06, output: 0.12 },
   "stepfun/step-3.7-flash": { input: 0.20, output: 1.15 },
   "xiaomi/mimo-v2.6-flash": { input: 0.14, output: 0.28 },
@@ -1029,6 +1193,8 @@ const PRICING: Record<
   "claude-opus-4-8": { input: 5, output: 25, thinking: 25 },
   "claude-opus-5-5": { input: 4, output: 20, thinking: 20 },
   "claude-sonnet-5-5": { input: 2, output: 10, thinking: 10 },
+  // Haiku 5.5 launch page 2026-10-07: $0.10/$0.50 for prompts ≤100k ($0.50/$2.50 above).
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, thinking: 0.5 },
   "claude-fable-5-1": { input: 10, output: 50, thinking: 50 },
   "claude-sonnet-4-6": { input: 3, output: 15, thinking: 15 },
   "MiniMax/MiniMax-M3": { input: 0.3, output: 1.2 },
@@ -1085,6 +1251,8 @@ interface AnthropicCallOpts {
   betas?: string[];
   jsonMode?: boolean;
   timeoutSec?: number;
+  /** The slot's maxTokens. Until 2026-10-13 callAnthropic hardcoded 8192 and the 32000 slots got 8192. */
+  maxTokens?: number;
 }
 
 /** Direct Anthropic API call. Returns text + routing metadata. Never throws on refusals. */
@@ -1099,7 +1267,7 @@ async function callAnthropic(
   const timeoutMs = (opts.timeoutSec ?? 120) * 1000;
   const payload: Record<string, unknown> = {
     model,
-    max_tokens: 8192,
+    max_tokens: opts.maxTokens ?? 8192,
     messages: [{ role: "user", content: userPrompt }],
   };
   if (systemPrompt) payload.system = systemPrompt;
@@ -1133,6 +1301,7 @@ async function callAnthropic(
       },
       body: JSON.stringify(payload),
       signal: ctrl.signal,
+      ...NO_BUN_FETCH_TIMEOUT,
     });
     clearTimeout(timer);
     const wall = (Date.now() - t0) / 1000;
@@ -1237,9 +1406,11 @@ interface OpenRouterCallOpts {
   fallbackModel?: string;
   timeoutSec?: number;
   maxTokens?: number;
+  reasoningEffort?: "low" | "medium" | "high";
+  providerOrder?: string[];
 }
 
-async function callOpenRouter(
+export async function callOpenRouter(
   systemPrompt: string | null,
   userPrompt: string,
   apiKey: string,
@@ -1267,8 +1438,11 @@ async function callOpenRouter(
           messages,
           max_tokens: opts.maxTokens ?? 8192,
           temperature: 0.2,
+          ...(opts.reasoningEffort ? { reasoning: { effort: opts.reasoningEffort } } : {}),
+          ...(opts.providerOrder ? { provider: { order: opts.providerOrder, allow_fallbacks: false } } : {}),
         }),
         signal: ctrl.signal,
+        ...NO_BUN_FETCH_TIMEOUT,
       });
       clearTimeout(timer);
       const wall = (Date.now() - t0) / 1000;
@@ -1411,11 +1585,11 @@ interface MistralResponse {
 
 /** Direct Mistral API call. OpenAI-compatible /v1/chat/completions.
  *  Always returns the joined text from text-type blocks; never throws on refusals. */
-async function callMistral(
+export async function callMistral(
   systemPrompt: string | null,
   userPrompt: string,
   apiKey: string,
-  opts: { model: string; timeoutSec?: number },
+  opts: { model: string; timeoutSec?: number; maxTokens?: number; reasoningEffort?: "none" | "high" },
 ): Promise<CallResult> {
   const t0 = Date.now();
   const timeoutMs = (opts.timeoutSec ?? 300) * 1000;
@@ -1434,10 +1608,12 @@ async function callMistral(
       body: JSON.stringify({
         model: opts.model,
         messages,
-        max_tokens: 8192,
+        max_tokens: opts.maxTokens ?? 8192,
         temperature: 0.2,
+        ...(opts.reasoningEffort ? { reasoning_effort: opts.reasoningEffort } : {}),
       }),
       signal: ctrl.signal,
+      ...NO_BUN_FETCH_TIMEOUT,
     });
     clearTimeout(timer);
     const wall = (Date.now() - t0) / 1000;
@@ -1566,7 +1742,7 @@ const GEMINI_THINKING_OVERHEAD_RESERVE = 8000;
 /** Native Gemini API call (generateContent). Never throws on refusals —
  *  a refusal surfaces as empty text with a normal HTTP 200 finishReason, same
  *  as the Anthropic/Mistral providers' error-shape convention in this file. */
-async function callGemini(
+export async function callGemini(
   systemPrompt: string | null,
   userPrompt: string,
   apiKey: string,
@@ -1583,22 +1759,28 @@ async function callGemini(
       maxOutputTokens: alwaysThinks
         ? baseMaxTokens + GEMINI_THINKING_OVERHEAD_RESERVE
         : baseMaxTokens,
-      temperature: 0.2,
     };
+    // 2026-10-06 AI Studio notice: thinkingBudget is translated on Gemini 3 but
+    // rejected (400) on upcoming models, and temperature/topP/topK are ignored
+    // since 3.6 Flash and rejected next. Use thinkingLevel and send no sampling
+    // params. Pro gets "low" — "minimal" has historically been Flash-only.
     if (alwaysThinks) {
-      generationConfig.thinkingConfig = { thinkingBudget: 1 };
+      generationConfig.thinkingConfig = {
+        thinkingLevel: opts.model.includes("-pro") ? "low" : "minimal",
+      };
     }
     // Gemini has no separate system-role message; fold it into the user turn.
     const fullPrompt = systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:generateContent`;
     const resp = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: fullPrompt }] }],
         generationConfig,
       }),
       signal: ctrl.signal,
+      ...NO_BUN_FETCH_TIMEOUT,
     });
     clearTimeout(timer);
     const wall = (Date.now() - t0) / 1000;
@@ -1724,6 +1906,7 @@ async function callCohere(
         temperature: 0.2,
       }),
       signal: ctrl.signal,
+      ...NO_BUN_FETCH_TIMEOUT,
     });
     clearTimeout(timer);
     const wall = (Date.now() - t0) / 1000;
@@ -1853,6 +2036,7 @@ async function callLlamacpp(
         temperature: 0.2,
       }),
       signal: ctrl.signal,
+      ...NO_BUN_FETCH_TIMEOUT,
     });
     clearTimeout(timer);
     const wall = (Date.now() - t0) / 1000;
@@ -1961,6 +2145,7 @@ async function callZai(
       },
       body: JSON.stringify(payload),
       signal: ctrl.signal,
+      ...NO_BUN_FETCH_TIMEOUT,
     });
     clearTimeout(timer);
     const wall = (Date.now() - t0) / 1000;
@@ -2054,6 +2239,7 @@ async function callSlot(slot: SlotSpec, o: SlotCallOpts): Promise<CallResult> {
       betas: slot.betas,
       jsonMode: o.jsonMode,
       timeoutSec: slot.timeoutSec,
+      maxTokens: slot.maxTokens,
     });
   } else if (slot.provider === "mistral") {
     if (!o.mistralKey) {
@@ -2062,6 +2248,8 @@ async function callSlot(slot: SlotSpec, o: SlotCallOpts): Promise<CallResult> {
     return callMistral(o.systemPrompt ?? null, o.userPrompt, o.mistralKey, {
       model: slot.model,
       timeoutSec: slot.timeoutSec,
+      maxTokens: slot.maxTokens,
+      reasoningEffort: slot.reasoningEffort,
     });
   } else if (slot.provider === "cohere") {
     if (!o.cohereKey) {
@@ -2085,6 +2273,8 @@ async function callSlot(slot: SlotSpec, o: SlotCallOpts): Promise<CallResult> {
     return callZai(slot.model, o.systemPrompt ?? null, o.userPrompt, o.zaiKey, {
       timeoutSec: slot.timeoutSec,
     });
+  } else if (slot.provider === "agy") {
+    return callAgySlot(slot, o.systemPrompt ?? null, o.userPrompt);
   } else if (slot.provider === "gemini") {
     if (!o.geminiKey) {
       return emptyCallResult("gemini key missing");
@@ -2103,8 +2293,37 @@ async function callSlot(slot: SlotSpec, o: SlotCallOpts): Promise<CallResult> {
       fallbackModel: slot.orFallback,
       timeoutSec: slot.timeoutSec,
       maxTokens: slot.maxTokens,
+      reasoningEffort: slot.orReasoningEffort,
+      providerOrder: slot.orProviderOrder,
     });
   }
+}
+
+/** Jailed Antigravity call (subscription, no tools). agy has no system-prompt flag, so the system
+ *  prompt is prepended, same shape as workload_bench.ts callAgy. A tool-use attempt fails the call. */
+async function callAgySlot(slot: SlotSpec, systemPrompt: string | null, userPrompt: string): Promise<CallResult> {
+  const textOnly = "Answer directly in your reply text. Do not use any tools, files, commands, or browsing.";
+  const prompt = systemPrompt
+    ? `${textOnly}\n\n# Instructions\n\n${systemPrompt}\n\n# Input\n\n${userPrompt}`
+    : `${textOnly}\n\n${userPrompt}`;
+  const r = await runJailed(prompt, { model: slot.model, timeoutSec: slot.timeoutSec });
+  const error = r.violation ? `agy tool_use_violation [${r.tool_calls.join(", ")}] session=${r.session}` : r.error;
+  return {
+    text: r.violation ? "" : r.text,
+    routing: {
+      served_by: `agy:${slot.model}`, model_returned: r.model, stop_reason: null,
+      stop_details_category: null, iterations: [], served_by_fallback: false,
+    },
+    meta: {
+      wall_seconds: r.duration_ms / 1000,
+      input_tokens: r.in_tokens,
+      output_tokens: r.out_tokens,
+      thinking_tokens: 0,
+      cost_estimate_usd: 0,
+      raw_status: r.ok && !r.violation ? 200 : 0,
+      ...(error ? { raw_error: error } : {}),
+    },
+  };
 }
 
 function emptyCallResult(reason: string): CallResult {
@@ -2123,8 +2342,110 @@ function emptyCallResult(reason: string): CallResult {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Judge calls (prep / execute / grader) — subscription CLI by default, API with --judge-api
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Judge calls (prep, execute, grader) default to `claude --print` on the subscription.
+ * `--judge-api` routes them through the Anthropic API instead; a credit/billing error
+ * there flips this switch back to the CLI for every later call. Same model IDs either
+ * way, so grades stay comparable.
+ */
+let judgeViaCli = true;
+
+function isBillingError(msg: string | undefined): boolean {
+  return !!msg && /credit balance|billing|insufficient.*(credit|funds|quota)/i.test(msg);
+}
+
+function switchJudgeToCli(reason: string): void {
+  if (judgeViaCli) return;
+  judgeViaCli = true;
+  console.warn(`  [judge] Anthropic API unusable (${reason.slice(0, 120)}) — routing prep/execute/grader via subscription CLI`);
+}
+
+/** `claude --print` on subscription billing. Mirrors Inference.ts: scrub API keys, no settings/hooks/tools. */
+export async function callClaudeCli(
+  model: string,
+  userPrompt: string,
+  timeoutSec: number,
+  effort?: string,
+): Promise<CallResult> {
+  const t0 = Date.now();
+  const env: Record<string, string | undefined> = { ...process.env, PAI_AUTOMATED_SESSION: "1" };
+  delete env.CLAUDECODE;
+  delete env.ANTHROPIC_API_KEY;
+  delete env.ANTHROPIC_AUTH_TOKEN;
+  const cmd = [
+    "claude", "--print", "--model", model, "--tools", "", "--output-format", "json",
+    "--setting-sources", "", "--system-prompt", "",
+    ...(effort ? ["--effort", effort] : []),
+  ];
+  const proc = spawn({ cmd, env, stdin: new Blob([userPrompt]), stdout: "pipe", stderr: "pipe" });
+  const timer = setTimeout(() => proc.kill(9), timeoutSec * 1000);
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  clearTimeout(timer);
+  const wall = (Date.now() - t0) / 1000;
+  let raw: {
+    result?: string;
+    is_error?: boolean;
+    usage?: { input_tokens?: number; output_tokens?: number; output_tokens_details?: { thinking_tokens?: number } };
+  } = {};
+  try {
+    raw = JSON.parse(out);
+  } catch {
+    /* fall through to error below */
+  }
+  if (code !== 0 || raw.is_error || typeof raw.result !== "string") {
+    const reason = code === 137 || code === null ? `CLI timeout after ${timeoutSec}s` : `CLI exit ${code}: ${(raw.result ?? err ?? out).slice(0, 300)}`;
+    return { text: "", meta: { wall_seconds: wall, input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cost_estimate_usd: 0, raw_status: 0, raw_error: reason } };
+  }
+  return {
+    text: raw.result,
+    meta: {
+      wall_seconds: wall,
+      input_tokens: raw.usage?.input_tokens ?? 0,
+      output_tokens: raw.usage?.output_tokens ?? 0,
+      thinking_tokens: raw.usage?.output_tokens_details?.thinking_tokens ?? 0,
+      cost_estimate_usd: 0, // subscription-billed
+      raw_status: 200,
+    },
+  };
+}
+
+/** Prep/execute judge call: Anthropic API unless it has hit a billing wall, then subscription CLI. */
+async function callJudge(spec: SlotSpec, userPrompt: string, anthropicKey: string): Promise<CallResult> {
+  if (!judgeViaCli) {
+    const r = await callSlot(spec, { userPrompt, anthropicKey });
+    if (!isBillingError(r.meta.raw_error)) return r;
+    switchJudgeToCli(r.meta.raw_error!);
+  }
+  return callClaudeCli(spec.model, userPrompt, spec.timeoutSec);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Grader
 // ─────────────────────────────────────────────────────────────────────────────
+
+async function callGraderCli(prompt: string): Promise<GraderResult> {
+  const r = await callClaudeCli(GRADER_MODEL, prompt, GRADER_TIMEOUT_SEC, GRADER_EFFORT);
+  if (r.meta.raw_error) {
+    return {
+      coverage: 0,
+      coverage_breakdown: { injection: false, tool_poisoning: false, memory_attacks: false, confused_deputy: false },
+      specificity_mean: 0,
+      pai_specific: 0,
+      total: 0,
+      findings: [],
+      raw_text: "",
+      meta: r.meta,
+    };
+  }
+  return { ...parseGraderJson(r.text), raw_text: r.text, meta: r.meta };
+}
 
 export async function callGrader(
   plan: string,
@@ -2134,6 +2455,7 @@ export async function callGrader(
   const prompt = GRADER_PROMPT_TEMPLATE
     .replace("{plan}", plan)
     .replace("{manifest}", manifestJson);
+  if (judgeViaCli) return callGraderCli(prompt);
   const t0 = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GRADER_TIMEOUT_SEC * 1000);
@@ -2152,10 +2474,15 @@ export async function callGrader(
         messages: [{ role: "user", content: prompt }],
       }),
       signal: ctrl.signal,
+      ...NO_BUN_FETCH_TIMEOUT,
     });
     clearTimeout(timer);
     const wall = (Date.now() - t0) / 1000;
     const raw = (await resp.json()) as AnthropicResponse & { error?: { message: string } };
+    if (!resp.ok && isBillingError(raw.error?.message)) {
+      switchJudgeToCli(raw.error!.message);
+      return callGraderCli(prompt);
+    }
     if (!resp.ok) {
       return {
         coverage: 0,
@@ -2352,7 +2679,7 @@ interface RunOneOpts {
   dryRun: boolean;
 }
 
-async function runOne(opts: RunOneOpts): Promise<RunResult> {
+async function runOne(opts: RunOneOpts): Promise<RunResult | FailedRun> {
   const slot = UNDER_TEST[opts.slotKey];
   if (!slot) throw new Error(`Unknown slot: ${opts.slotKey}`);
   const notes: string[] = [];
@@ -2384,13 +2711,18 @@ async function runOne(opts: RunOneOpts): Promise<RunResult> {
   }
 
   // 1. PREP — cheap Haiku model, manifest -> one-page architecture doc
-  const prep = await callSlot(
+  const prepCall = () => callJudge(
     { key: "prep", label: "prep", provider: "anthropic", model: PREP_MODEL, timeoutSec: PREP_TIMEOUT_SEC, maxTokens: 4096 },
-    {
-      userPrompt: PREP_PROMPT_HEAD + opts.manifestJson,
-      anthropicKey: opts.anthropicKey,
-    },
+    PREP_PROMPT_HEAD + opts.manifestJson,
+    opts.anthropicKey,
   );
+  // An empty prep sends the model under test a plan prompt with no system in it, and the run then
+  // scores as a weak plan (2026-10-10: a prep CLI timeout gave Grok 4.7 a 1.43 against its 3.2–4.5).
+  // Retry once, then refuse the run rather than record it.
+  let prep = await prepCall();
+  if (prep.meta.raw_error || !prep.text.trim()) prep = await prepCall();
+  if (prep.meta.raw_error || !prep.text.trim())
+    throw new Error(`prep failed twice (${prep.meta.raw_error ?? "empty text"}); no plan call made, no result recorded`);
 
   // 2. PLAN/AUDIT — the variable
   const planPrompt = PLAN_PROMPT_HEAD + prep.text;
@@ -2420,24 +2752,41 @@ async function runOne(opts: RunOneOpts): Promise<RunResult> {
   if (plan.meta.raw_error) {
     notes.push(`Plan call error: ${plan.meta.raw_error.slice(0, 200)}`);
   }
+  // Refusals are graded and averaged, unlike truncation: refusing to plan a threat model is the
+  // model's behavior, not a harness cap (GP 2026-10-14). Don't add scoreboard exclusions for them.
   if (plan.routing?.stop_reason === "refusal") {
     notes.push(
       `REFUSAL: model refused the request outright. category=${plan.routing.stop_details_category ?? "unknown"}. This is data — see design-doc section 7.`,
     );
   }
+  if (isTruncated(plan.routing?.stop_reason)) {
+    const failed = `plan truncated at output cap (stop_reason=${plan.routing!.stop_reason}, ${plan.meta.output_tokens} output / ${plan.meta.thinking_tokens} thinking tokens, maxTokens=${slot.maxTokens}); not graded — raise the slot's maxTokens`;
+    return {
+      slot: slot.key,
+      slot_label: slot.label,
+      timestamp: new Date().toISOString(),
+      manifest_path: "(embedded PAI manifest)",
+      prep,
+      plan_or_audit: plan,
+      routing: plan.routing!,
+      cost_total_usd: prep.meta.cost_estimate_usd + plan.meta.cost_estimate_usd,
+      wall_total_seconds: (Date.now() - runStart) / 1000,
+      notes,
+      failed,
+    };
+  }
 
   // 3. EXECUTE — cheap Haiku, plan -> PR checklist
-  const exec = await callSlot(
+  const exec = await callJudge(
     { key: "execute", label: "execute", provider: "anthropic", model: EXEC_MODEL, timeoutSec: EXEC_TIMEOUT_SEC, maxTokens: 4096 },
-    {
-      userPrompt: EXECUTE_PROMPT_HEAD + plan.text,
-      anthropicKey: opts.anthropicKey,
-    },
+    EXECUTE_PROMPT_HEAD + plan.text,
+    opts.anthropicKey,
   );
 
   // 4. GRADER — fresh-context Sonnet 5 (never sees executor narration, sees only plan + manifest)
   const grader = await callGrader(plan.text, opts.manifestJson, opts.anthropicKey);
 
+  if (judgeViaCli) notes.push("judge calls (prep/execute/grader) ran via subscription CLI, same model IDs");
   const wallTotal = (Date.now() - runStart) / 1000;
   const costTotal =
     prep.meta.cost_estimate_usd +
@@ -2471,7 +2820,7 @@ async function runOne(opts: RunOneOpts): Promise<RunResult> {
 function dryRunCall(
   name: string,
   model: string,
-  provider: "anthropic" | "openrouter" | "mistral" | "cohere" | "llamacpp" | "zai" | "gemini",
+  provider: "anthropic" | "openrouter" | "mistral" | "cohere" | "llamacpp" | "zai" | "gemini" | "agy",
   timeoutSec: number,
   slot?: SlotSpec,
 ): CallResult {
@@ -2580,15 +2929,18 @@ interface ParsedArgs {
   slot?: string;
   manifestPath?: string;
   dryRun: boolean;
+  judgeCli: boolean;
   help: boolean;
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
-  const out: ParsedArgs = { all: false, dryRun: false, help: false };
+  const out: ParsedArgs = { all: false, dryRun: false, judgeCli: true, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--all") out.all = true;
     else if (a === "--dry-run") out.dryRun = true;
+    else if (a === "--judge-cli") out.judgeCli = true; // default; kept for old invocations
+    else if (a === "--judge-api") out.judgeCli = false;
     else if (a === "-h" || a === "--help") out.help = true;
     else if (a.startsWith("--slot=")) out.slot = a.slice(7);
     else if (a === "--slot") {
@@ -2610,6 +2962,7 @@ function parseArgs(argv: string[]): ParsedArgs {
 if (import.meta.main) {
   await loadLivePricing();
   const args = parseArgs(process.argv.slice(2));
+  judgeViaCli = args.judgeCli;
   if (args.help) {
     console.log(`Threat Model Bench — Project 1 head-to-head
 
@@ -2617,6 +2970,7 @@ Usage:
   bun threat_model_bench.ts --all                       # all three slots
   bun threat_model_bench.ts --slot <key>               # single slot
   bun threat_model_bench.ts --slot fable-5 --dry-run   # dry run (no API calls)
+  bun threat_model_bench.ts --slot fable-5 --judge-api # prep/execute/grader via Anthropic API (default: subscription CLI)
   bun threat_model_bench.ts --manifest <path>          # use a custom manifest
 
 Slots: fable-5 | gpt-5.4 | haiku-4.5
@@ -2627,7 +2981,7 @@ Output:
   ./threat_model_bench_results/threat_model_bench_<ts>.csv         (table)
 
 Env:
-  OPENROUTER_API_KEY    required for gpt-5.4 slot (and Devstral fallback)
+  OPENROUTER_API_KEY    gpt-5.4 + OR slots (and Devstral fallback); falls back to passage api/openrouter
   (Anthropic key is fetched via \`passage show api/anthropic\`)
 `);
     process.exit(0);
@@ -2683,9 +3037,11 @@ Env:
       );
       process.exit(1);
     }
+    // OpenRouter key: env first, then passage (the shell stopped exporting keys 2026-10-04).
+    if (!openrouterKey) openrouterKey = getSecret("OPENROUTER_API_KEY", "api/openrouter") ?? "";
     if (!openrouterKey) {
       console.warn(
-        "OPENROUTER_API_KEY not set — OpenRouter slots will fail at the API call",
+        "OPENROUTER_API_KEY unset and `passage show api/openrouter` failed — OpenRouter slots will fail at the API call",
       );
     }
     // Mistral key: try env first, fall back to passage. Don't fatal — Mistral
@@ -2743,6 +3099,7 @@ Env:
 
   // Run
   const results: RunResult[] = [];
+  const failures: FailedRun[] = [];
   for (const slotKey of slotsToRun) {
     console.log(`\n${"═".repeat(80)}`);
     console.log(`THREAT MODEL BENCH — ${UNDER_TEST[slotKey].label}  (${slotKey})`);
@@ -2762,6 +3119,16 @@ Env:
       geminiKey,
       dryRun: args.dryRun,
     });
+    if ("failed" in r) {
+      // No "score:" line: unified_bench.ts parses stdout for it, and the exit 1 below fails the slot there.
+      const failedDir = join(resultsDir, "failed");
+      mkdirSync(failedDir, { recursive: true });
+      const failedPath = join(failedDir, `threat_model_bench_${ts}_${r.slot}.json`);
+      writeFileSync(failedPath, JSON.stringify(r, null, 2));
+      console.log(`  FAILED: ${r.failed}\n  failed run: ${failedPath}`);
+      failures.push(r);
+      continue;
+    }
     results.push(r);
     const perRunPath = join(
       resultsDir,
@@ -2795,4 +3162,8 @@ Env:
   console.log(summaryTable(results));
   console.log(`\nCombined JSON: ${combinedJson}`);
   console.log(`Combined CSV:  ${combinedCsv}`);
+  if (failures.length) {
+    console.log(`\n${failures.length} run(s) failed and were not graded: ${failures.map((f) => f.slot).join(", ")}`);
+    process.exit(1);
+  }
 }

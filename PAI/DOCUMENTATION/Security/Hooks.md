@@ -22,14 +22,13 @@
 - Bash: natural language rule violations via RulesInspector
 - Write/Edit: zeroAccess paths (credentials) — blocked
 - Write/Edit: confirmAccess paths (.mcp.json) — prompts user
-- Write/Edit: readOnly paths (/etc) — blocked
+- Write/Edit (and Bash path arguments): readOnly paths (/etc, policy files, hooks/security/**, security hooks, MEMORY/SECURITY) — blocked
 - Write/Edit: noDelete paths (hooks, PAI, .git) — blocked on delete only
 - Read: zeroAccess paths — blocked
 - Read: confirmAccess paths — prompts user
 
 ### What it does NOT catch
 - Commands constructed across multiple tool calls
-- Writes to PAI infrastructure paths (auto-bypassed via PAI_INFRA_PREFIXES in PatternInspector)
 - Prompt injection in tool outputs (that's ContentScanner's job)
 - Malicious code patterns in files being written (no AST analysis)
 
@@ -37,7 +36,7 @@
 
 - **Type:** Command hook (subprocess)
 - **File:** `~/.claude/hooks/ContentScanner.hook.ts`
-- **Matchers:** WebFetch, WebSearch (PostToolUse — sync on these; async catch-all for others)
+- **Matchers:** WebFetch, WebSearch, and `*` (every tool, MCP connectors included)
 - **Enforcement:** Warning injection via `hookSpecificOutput`. Cannot block (PostToolUse limitation).
 - **Architecture:** Runs standalone InjectionInspector on tool output content.
 - **What it detects:** instruction overrides, system impersonation, dangerous action directives, urgency manipulation, hidden instruction patterns

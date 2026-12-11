@@ -9,12 +9,14 @@ A hook can't switch the main session's model. GP picks that model by hand. Autom
 | Agent | Model | Set by |
 |-------|-------|--------|
 | Explore, general-purpose, claude-code-guide (a call with no `subagent_type` counts as general-purpose) | haiku, unless the call passes `model:` | `agent-guard` in `PULSE/modules/hooks.ts` (PreToolUse `updatedInput`) |
-| ClaudeResearcher, ProofReader, Arthur (credential-policy narrator) | haiku | agent frontmatter |
+| ClaudeResearcher, ProofReader | haiku | agent frontmatter |
 | Forge, Cato, Anvil | sonnet (the wrapper only; the real work runs in codex or OpenRouter) | agent frontmatter |
 | GrokResearcher, GeminiResearcher, CodexResearcher | sonnet (the wrapper only; WebSearch is disallowed, so the research comes from the backend) | agent frontmatter |
 | Engineer, Architect, Algorithm, Silas, Designer, M3Researcher | opus | agent frontmatter. Don't pass `model:` to these. |
 
-PerplexityResearcher is deprecated (2026-09-26): nothing dispatches it, and it has no Perplexity backend.
+`haiku` means **Claude Haiku 5.5** (`claude-haiku-5-5`), pinned with `ANTHROPIC_DEFAULT_HAIKU_MODEL` in the `settings.json` `env` block (2026-10-08). The pin exists so an unbenched Haiku can't take the slot when Claude Code moves the alias. Bench first (unified 48/53, threat 9.07: `model_scoreboard.jsonl` row `or_haiku55`), then move the pin.
+
+PerplexityResearcher was dropped on 2026-09-26 because it had no Perplexity backend, and its agent file was archived on 2026-12-10. BrowserAgent, UIReviewer, QATester and Arthur were archived the same day.
 
 ## Research backends (family diversity)
 
@@ -30,7 +32,7 @@ Each researcher runs on a different vendor lineage, so when they agree, the agre
 
 ## Threat-model (sec-planner) slots
 
-Opus 4.8 is primary. The Tier-0 alternates are Kimi K2.6, LongCat 2.0 and `x-ai/grok-4.7` (fastest and cheapest, ~26s and ~$0.04). A slot needs 3 bench runs reported as mean and min, because one run gives a band, not a rank. Slot table and evidence: ADR `Decisions/threat-model-tier-0-routing.md`. Per-model role notes: `PAI/USER/Config/inference-routing.yaml`.
+`gemini-4-carbon-high` is primary (2026-12-07), run through jailed agy at $0: `bun PAI/TOOLS/Inference.ts --backend antigravity --model gemini-4-carbon-high`. It leads the v2 threat bench (6.69 vs Sonnet 5.5 5.81), and a GPT-5.6 Terra regrade widens the gap. Its agy quota runs out after about 60–130 calls per 5-hour window, so it is for threat runs only, never Pulse, cron or a `--level` alias. When agy returns `status=ERROR` or times out, or the material is client-confidential, use `claude-sonnet-5-5`, the first alternate. On a Sonnet `stop_reason: refusal` (cyber) or 429, retry on `claude-opus-4-8`. Then `x-ai/grok-4.7` (fastest and cheapest, ~26s, ~$0.04), then Kimi K2.6. LongCat 2.0 is out of Tier-0 (v2 last) but stays Anvil's coding model. v1 scores (3 runs, mean and min) only place a model in a band. Slot table and evidence: ADR `Decisions/threat-model-tier-0-routing.md`. Per-model role notes: `PAI/USER/Config/inference-routing.yaml`.
 
 An explicit `model:` on an `Agent` call always overrides the default.
 

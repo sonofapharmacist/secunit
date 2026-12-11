@@ -14,9 +14,10 @@
 import { randomBytes, createHash } from 'crypto';
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { paiPath } from './lib/paths';
 
-const HOME = process.env.HOME || '';
-const OBS_DIR = join(HOME, '.claude', 'PAI', 'MEMORY', 'OBSERVABILITY');
+// Same root the inspectors read from (PAI_DIR, falling back to ~/.claude/PAI).
+const OBS_DIR = paiPath('MEMORY', 'OBSERVABILITY');
 
 interface HookInput {
   session_id?: string;
@@ -40,8 +41,7 @@ async function main(): Promise<void> {
   // Hash PATTERNS.yaml at session start for mid-session integrity monitoring
   let patternsHash: string | null = null;
   try {
-    const paiDir = process.env.PAI_DIR || join(HOME, '.claude', 'PAI');
-    const patternsPath = join(paiDir, 'USER', 'SECURITY', 'PATTERNS.yaml');
+    const patternsPath = paiPath('USER', 'SECURITY', 'PATTERNS.yaml');
     if (existsSync(patternsPath)) {
       patternsHash = createHash('sha256').update(readFileSync(patternsPath, 'utf-8')).digest('hex');
     }

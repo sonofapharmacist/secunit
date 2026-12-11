@@ -1,0 +1,2 @@
+# per-case workspaces + transcripts stay local (~10MB/run); scores live in results/agent_loop_results.jsonl
+results/*/

@@ -1,10 +1,10 @@
 ---
 name: threat-model-tier-0-routing
-title: "Adopted: Kimi K2.6 as alternate Tier-0 threat-model sec-planner (Opus 4.8 primary)"
+title: "Tier-0 threat-model sec-planner routing (Gemini 4 Carbon primary since 2026-12-07)"
 date: 2026-07-08
 status: complete
 detected: manual
-change: "PAI threat-model routing promoted Kimi K2.6 from generic Tier-1 cloud model to alternate Tier-0 sec-planner; Opus 4.8 stays primary; cost-conscious and Opus-blindsport-checked runs route to Kimi. Updated 2026-07-09: extended routing table with Cohere, Devstral Med, DeepSeek V4 Flash (Tier-1) and mistral-small-3.1-24b (Tier-1.5 local) after the 32-slot full sweep. Updated 2026-08-08: added Meituan LongCat 2.0 as a second Tier-0 alternate (9.28/10, PAI 3/3, cheaper and faster than Kimi); GPT-5.6 Luna benched and rejected (PAI 1/3) — reconfirms unified-bench rank doesn't predict threat-model fitness. Updated 2026-09-26: added Grok 4.7 as third Tier-0 alternate (3-run mean 8.89); fixed two grader-parser bugs and rescored all history (no table slot moved); new slots need 3 runs."
+change: "PAI threat-model routing promoted Kimi K2.6 from generic Tier-1 cloud model to alternate Tier-0 sec-planner; Opus 4.8 stays primary; cost-conscious and Opus-blindsport-checked runs route to Kimi. Updated 2026-07-09: extended routing table with Cohere, Devstral Med, DeepSeek V4 Flash (Tier-1) and mistral-small-3.1-24b (Tier-1.5 local) after the 32-slot full sweep. Updated 2026-08-08: added Meituan LongCat 2.0 as a second Tier-0 alternate (9.28/10, PAI 3/3, cheaper and faster than Kimi); GPT-5.6 Luna benched and rejected (PAI 1/3) — reconfirms unified-bench rank doesn't predict threat-model fitness. Updated 2026-09-26: added Grok 4.7 as third Tier-0 alternate (3-run mean 8.89); fixed two grader-parser bugs and rescored all history (no table slot moved); new slots need 3 runs. Updated 2026-10-14: Tier-0 routing moved to the v2 bench (5 runs, median + IQR). LongCat 2.0 removed from Tier-0 (v2 last, separated from all three others); Grok 4.7 promoted to first alternate (statistically tied with Opus 4.8); Kimi K2.6 second alternate. Anvil keeps LongCat as its coding model. Updated 2026-10-14 (later): Sonnet 5.5 promoted to primary after a non-Claude cross-grade (GPT-6.1 Sol separates it above Opus 4.8; Gemini 3.8 Flash ranks it first). Opus 4.8 becomes first alternate, then Grok 4.7, then Kimi K2.6. Updated 2026-12-07: Gemini 4 Carbon High (agy, AI Pro subscription, $0) promoted to primary on v2 6.69 [6.49, 7.39], confirmed by a GPT-5.6 Terra cross-grade (Carbon 6.71 vs Sonnet 5.5 4.69). Its agy quota runs out after roughly 60-130 calls per 5-hour window, so it is threat-only; Sonnet 5.5 drops to first alternate and is the quota-exhaustion fallback."
 ---
 
 ## Decision
@@ -19,16 +19,87 @@ After the 16-slot Project 1 threat-model sweep (`PAI/MEMORY/KNOWLEDGE/Research/t
 
 The same sweep found **two bugs in the grader parser**. Specificity answered on a 1-5 scale hit the `min(3, x*3)` cap for full marks, and a grader that swapped the `coverage` and `coverage_breakdown` fields scored coverage 0. Both are fixed, and `bun PAI/TOOLS/FreeTierEvals/rescore_threat.ts` re-parsed all 145 stored results for free. 23 changed. **None of the Tier-0 or Tier-1 slots in this table moved.** Opus 4.8, Kimi K2.6, LongCat 2.0, M3, GLM-5.1, Cohere, Devstral Med and DeepSeek V4 Flash all rescore unchanged. Scores that did fall include Sonnet 5 (8 → 7.16), Fable 5 (10 → 9.52), Qwen3.6-35B-A3B (9 → 8.16) and GPT-5.4 (8 → 7.16).
 
+**Update 2026-10-14: Tier-0 routing moves to the v2 bench.** v1 can't rank inside a band: the grader's own noise on a fixed plan has a median range of 1.33, and every Tier-0 slot sat at 8.9–9.3. The v2 bench (ISA `20260927-035655_threat-bench-v2-with-resolution-beyond-bands`, closed 12/12) grades against a hidden inference key, with quote-grounded verdicts and a total that averages 7 medium-effort grader calls. Its Tier-0 base hit rate is 0.27, so it isn't saturated. Five fresh runs per slot (ISC-1.5, 2026-10-10):
+
+| Slot | v2 median | IQR | v1 (for reference) |
+|---|---|---|---|
+| `claude-opus-4-8` | 4.54 | [4.47, 5.22] | 9.28 |
+| `x-ai/grok-4.7` | 4.17 | [4.16, 4.50] | 8.89 (3 runs) |
+| `moonshotai/kimi-k2.6` | 3.82 | [3.50, 3.93] | 9.34 |
+| `meituan/longcat-2.0` | 2.64 | [2.56, 2.86] | 9.28 |
+
+Five of the six pairs separate. Only Opus vs Grok overlaps. The two scales are separate and v2 numbers are not v1 numbers re-expressed (`design-v2.md:89`), so the v1 column only shows how flat v1 was.
+
+What changes:
+- **Opus 4.8 stays primary.** It has the highest median, though not separated from Grok.
+- **Grok 4.7 becomes the first alternate.** It's tied with Opus, the fastest (~26s) and the cheapest (~$0.04). It's the default second opinion beside Opus.
+- **Kimi K2.6 becomes the second alternate.** It's below both, with no overlap, and it's slower and pricier than Grok. It keeps its place as the independent-lineage cross-check.
+- **LongCat 2.0 leaves Tier-0.** It's last and separated from all three. Its five v2 plans were checked for truncation: all stopped at 3.1k–4k tokens against a cap of 8192, so this isn't the harness defect that once depressed Kimi. The concrete PAI findings that justified it in August (Hermes bridging, Cato trickability, memory poisoning) were real, but its v1 9.28 was the band ceiling, not a tie with Opus.
+- **Anvil keeps LongCat 2.0 as its coding model.** Anvil writes code, and LongCat's 51/53 unified score is a coding result. v2 measures threat planning, so it doesn't bear on the coding choice. That half of the 2026-08-08 rationale stands.
+- **The quorum pool is now Opus + Grok + Kimi**, about $0.071 + $0.04 + $0.103 ≈ $0.21 per three-way pass.
+
+Not yet v2-benched: the Tier-1 slots (Opus 5.5, Sonnet 5.5 and Haiku 5.5 were benched later the same day; see below). Their v1 threat means (9.63, 9.31, 8.59) say nothing about where they'd rank under v2. A Claude 5.5 model can only move into the primary slot on v2 evidence.
+
+**Update 2026-10-14 (later): Sonnet 5.5 becomes primary.** The three Claude 5.5 models were v2-benched the same day through `bench_model.ts`, five runs each. The v2 grader is Sonnet 5, so a Claude grader is grading Claude plans. To control for that, all 35 v2 plans (the 15 Claude 5.5 plans and the 20 from the Tier-0 slots) were regraded by two non-Claude graders using the same prompt and quote protocol. Both regrades are experiment-only, not the v2.0 scale. Sources: `FreeTierEvals/xgrade_agy_gemini38flash_2026-10-14/` and `FreeTierEvals/xgrade_or_gpt61sol_2026-10-14/`.
+
+| Slot | Sonnet 5 (v2.0) | GPT-6.1 Sol | Gemini 3.8 Flash |
+|---|---|---|---|
+| `claude-sonnet-5-5` | 5.81 [5.55, 5.84] | **5.14 [4.14, 5.43]** | 3.30 [2.36, 3.70] |
+| `claude-opus-5-5` | 7.22 [4.47, 7.67] | 5.24 [3.36, 5.28] | 2.99 [2.88, 3.26] |
+| `claude-opus-4-8` | 4.54 [4.47, 5.22] | 3.00 [3.00, 4.00] | 2.63 [2.43, 3.55] |
+| `moonshotai/kimi-k2.6` | 3.82 [3.50, 3.93] | 3.29 [2.86, 3.29] | 2.21 [2.00, 2.43] |
+| `x-ai/grok-4.7` | 4.17 [4.16, 4.50] | 3.07 [2.57, 3.57] | 2.00 [1.73, 2.13] |
+| `claude-haiku-5-5` | 4.90 [4.31, 5.47] | 2.86 [2.86, 3.48] | 2.05 [2.00, 2.29] |
+| `meituan/longcat-2.0` | 2.64 [2.56, 2.86] | 2.00 | 2.00 |
+
+The Claude grader's bias is real but partial. The Claude-minus-non-Claude mean gap is 1.89 under Sonnet 5, 1.34 under GPT and 0.73 under Gemini. Per-plan rank correlation with Sonnet 5 is 0.75 for GPT and 0.68 for Gemini.
+
+What changes:
+- **Sonnet 5.5 is primary.** Under Sonnet 5 and GPT-6.1 Sol, its Q1 is above Opus 4.8's Q3. Gemini Flash compresses its scale near the specificity floor (14 of 35 plans got 0 key hits), but it still ranks Sonnet 5.5 first. All five Sonnet 5.5 runs ended `end_turn`, with no cyber refusals.
+- **Opus 4.8 is the first alternate.** It's the fallback when Sonnet 5.5 refuses or is unavailable. It's also the fastest Anthropic option.
+- **Grok 4.7 drops to second alternate and Kimi K2.6 to third.** Under GPT, Grok, Kimi and Opus 4.8 don't separate. Under Gemini, Grok is last. Kimi edges Grok under both non-Claude graders, but not by enough to reorder them. Grok keeps its slot ahead of Kimi on speed and cost.
+- **Not routed: Opus 5.5.** It has the top GPT median, but 2 of its 5 runs ended in `stop_reason: refusal` (cyber), and it costs $4/$20.
+- **Not routed: Haiku 5.5.** Its Sonnet 5 tie with Opus 4.8 didn't survive either non-Claude grader.
+- **Cost and latency are close, not halved.** Sonnet 5.5 is half Opus 4.8's per-token price but writes longer plans. Bench totals per run, including v1 grading, are about $0.093 and 150 s for Sonnet 5.5, against $0.089 and 115 s for Opus 4.8. For interactive work where latency matters, Opus 4.8 is the reasonable pick.
+- **Cyber-safeguard note.** Sonnet 5.5 carries Opus-grade cyber safeguards. A refusal mid-plan returns `stop_reason: refusal` with a partial plan. Callers should check for it and retry on Opus 4.8, the same rule as the existing 429/refusal fallback.
+- **The quorum pool is now Sonnet 5.5 + Grok + Kimi** (Anthropic, xAI, Moonshot), about $0.093 + $0.04 + $0.103 ≈ $0.24 per pass. Swap in Opus 4.8 when Sonnet 5.5 refuses.
+
+**Update 2026-12-07: Gemini 4 Carbon becomes primary.** Carbon reached the AI Pro tier of Antigravity (agy) on 2026-12-06 and was benched the same day through `bench_model.ts` (slot `agy_gemini4_carbon_high`, jailed agy, five threat runs). Source: memory note `project_gemini4_carbon_neon_bench_2026-12-06`, `model_scoreboard.jsonl`, and `FreeTierEvals/xgrade_gpt56terra_2026-12-06/README.md`.
+
+| Slot | v2 (Sonnet 5 grader) | GPT-5.6 Terra regrade | v1 |
+|---|---|---|---|
+| `gemini-4-carbon-high` (agy) | **6.69 [6.49, 7.39]** | **6.71** | 9.62 (9.55–9.70) |
+| `gemini-4-neon-high` (agy) | 6.14 [5.10, 7.18] | not graded (Codex capped) | 9.34 |
+| `claude-sonnet-5-5` | 5.81 [5.55, 5.84] | 4.69 | 9.38 |
+| `gemini-4-hydrogen-medium` (agy) | 4.16 | — | 8.62 |
+
+Carbon's Q1 (6.49) is above Sonnet 5.5's Q3 (5.84), so the two separate under the canonical grader. The v2 grader is Claude and has favoured Claude plans in every past cross-grade (see the 2026-10-14 table), so a non-Claude plan winning on it is the hard direction. The GPT regrade scores Carbon the same and cuts Sonnet 5.5, so the gap widens off-Claude. Carbon's v1 spread is the tightest of any Tier-0 slot.
+
+**The constraint is quota, not quality.** The 2026-12-06/07 workload-bench chain ran Carbon (medium) with no throttling. It hit 8 consecutive `no conversation_id; status=ERROR` failures after about 60 calls in the first batch and about 130 in the second, which started on a fresh 5-hour window. So the AI Pro allowance for Carbon is roughly 60–130 calls per window. A threat run costs one Carbon call (prep, execute and grading run elsewhere), about 230 s of plan generation. That covers interactive and occasional threat-model work. It doesn't cover Pulse jobs, the harvester, or anything batch-shaped. On the workload use cases it did finish, Carbon was solid (code-review-diff pass^3 0.80, knowledge-note-synthesis 1.00, knowledge-confirm 0.73), but the run never reached classify, threat, tldr or prefilter, so it has no workload total.
+
+What changes:
+- **Carbon High is primary for Tier-0 threat-model runs.** Call it with `bun PAI/TOOLS/Inference.ts --backend antigravity --model gemini-4-carbon-high`, which runs in the AgyJail sandbox (no `$HOME`, cleared env, tools denied). $0 marginal cost on the AI Pro subscription.
+- **Sonnet 5.5 becomes the first alternate** and the automatic fallback. Fall back when agy returns `status=ERROR` with no conversation id (quota or dead model), when it times out, or when the content is PAI-private beyond the threat manifest. Its existing refusal rule still applies: on a cyber refusal, go to Opus 4.8.
+- **Opus 4.8, Grok 4.7 and Kimi K2.6 each move down one place** (second, third and fourth alternates). Nothing about them changed.
+- **Not routed beyond threat.** Carbon goes nowhere near Pulse, the 02:00 harvest, or any `--level` alias, because quota exhaustion there would starve the one route that needs it. Hydrogen stays the agy route for volume work.
+- **Not routed: Neon.** Its v2 band is wide (IQR 5.1–7.18) and it has no non-Claude grade. Its workload bench is pending (2026-12-07 chain).
+- **Quorum pool is now Carbon + Sonnet 5.5 + Grok** (Google, Anthropic, xAI), about $0 + $0.093 + $0.04 per pass. Kimi replaces Grok when a fourth lineage is wanted.
+- **Privacy.** Carbon runs under Google's consumer AI Pro terms, the same exposure class as Grok via OpenRouter. Keep it to the threat manifest and the design under review. Don't paste USER/ content, credentials or client material into a Carbon run. Use Sonnet 5.5 for anything client-confidential.
+
+**Revisit when:** agy changes Carbon's quota or catalog again (it removed three model families on 2026-12-06 without notice), a fallback rate over about a third of threat runs shows up, or Neon's workload results and a non-Claude grade come in.
+
 **Evidence bar from 2026-09-26:** a single threat run places a model in a band (about 5.6, 6.9, 8.1 or 9+, set almost entirely by the integer `pai_specific` term, since coverage is 4/4 on every valid run). It doesn't rank models within a band. New Tier-0 or Tier-1 slots need 3 runs, reported as the mean and the lowest. The existing single-run slots stand, but should be re-run before anyone argues from a difference smaller than one band.
 
-**Routing table (canonical, updated 2026-09-26):**
+**Routing table (canonical, updated 2026-12-07; v2 governs Tier-0 order, the latency/cost columns are from v1 runs):**
 
 | Slot | Model | Tier | Latency | Cost | Use |
 |------|-------|------|---------|------|-----|
-| primary | `claude-opus-4-8` | Tier-0 | 83s | $0.071 | Default sec-planner. Best PAI-specific accuracy (3/3) at lowest cost of frontier-class models. |
-| alternate | `moonshotai/kimi-k2.6` | Tier-0 | 180s | $0.103 | Cost-conscious runs; Opus-blind-spot cross-check. Independent (MoonshotAI) training pipeline. |
-| **alternate_2** | **`meituan/longcat-2.0`** | **Tier-0** | **126s** | **$0.073** | **Added 2026-08-08.** Cheapest and fastest of the three Tier-0 slots. Independent (Meituan) training pipeline — third distinct vendor in the quorum pool. Real PAI-specific findings: Hermes untrusted-chat-to-Bash bridging, Cato false-all-clear trickability, cross-session memory-write poisoning. |
-| **alternate_3** | **`x-ai/grok-4.7`** (OpenRouter) | **Tier-0** | **~26s** | **~$0.04** | **Added 2026-09-26.** 3-run mean 8.89, min 8.16, PAI 3/3 ×2 + 2/3. Fastest and cheapest Tier-0 slot; xAI is the fourth vendor lineage in the quorum pool. $1.60/$4.80 per MTok. |
+| **primary** | **`gemini-4-carbon-high`** (agy, jailed) | **Tier-0** | **~230s** | **$0 (AI Pro)** | **Promoted 2026-12-07.** v2 6.69 [6.49, 7.39], GPT regrade 6.71. Threat runs only: quota is roughly 60–130 calls per 5-hour window. On agy `status=ERROR`/timeout, or for client-confidential content, use Sonnet 5.5. |
+| alternate (1st) | `claude-sonnet-5-5` | Tier-0 | ~150s | ~$0.093 | Primary 2026-10-14 to 2026-12-07. The fallback when Carbon is out of quota. v2 5.81. It separates above Opus 4.8 under Sonnet 5 and GPT-6.1 Sol, and ranks first under Gemini Flash. On a cyber refusal, retry on Opus 4.8. |
+| alternate (2nd) | `claude-opus-4-8` | Tier-0 | 83s | $0.071 | Primary until 2026-10-14. v2 4.54. The refusal and unavailability fallback for Sonnet 5.5, and the faster Anthropic option for interactive runs. |
+| alternate (3rd) | `x-ai/grok-4.7` (OpenRouter) | Tier-0 | ~26s | ~$0.04 | v2 4.17. It doesn't separate from Opus 4.8 under GPT, and it's last under Gemini. Fastest and cheapest. Non-Anthropic second opinion. |
+| alternate (4th) | `moonshotai/kimi-k2.6` | Tier-0 | 180s | $0.103 | v2 3.82. Edges Grok under both non-Claude graders, but not separated. Independent (MoonshotAI) lineage cross-check. |
+| ~~alternate_2~~ | `meituan/longcat-2.0` | removed 2026-10-14 | 126s | $0.073 | **Out of Tier-0.** v2 2.64, last and separated from all three. Still Anvil's coding model. |
 | cheap_T1 | `MiniMax/MiniMax-M3` | Tier-1 | 88s | $0.098 | Fast + capable; ties GLM-5.1 + Cohere at 8.16/10, PAI 2/3. |
 | cheap_T1_alt | `z-ai/glm-5.1` | Tier-1 | 111s | $0.083 | Cheap Chinese alternative; use when M3 has a specific failure. |
 | cheap_T1_alt2 | `command-a-plus-05-2026` (Cohere direct) | Tier-1 | 98s | $0.139 | **Added 2026-07-09.** Ties m3/GLM-5.1 at 8.16/10, PAI 2/3. Cohere's chat API doesn't expose `north-mini-code` yet — this is their flagship instead. Use when OpenRouter + Mistral-direct quotas are both exhausted. |
@@ -98,7 +169,7 @@ Opus 4.8 won on **scoring alone** — 9.28/10 vs Kimi's 9.34/10 they are within 
 
 ## Consequences
 
-- Plan-audit slots for security-class work now have two documented alternates; PAI workflows that hit a 429 or refusal on Opus 4.8 should route to Kimi K2.6 or LongCat 2.0, not Sonnet 5.
+- Plan-audit slots for security-class work now have two documented alternates; PAI workflows that hit a 429 or refusal on Opus 4.8 should route to Kimi K2.6 or LongCat 2.0, not Sonnet 5. *(2026-10-14: route to Grok 4.7 first, then Kimi K2.6. LongCat is out of Tier-0. Later on 2026-10-14: the primary is Sonnet 5.5, and a Sonnet 5.5 refusal or 429 goes to Opus 4.8 first, then Grok 4.7, then Kimi K2.6.)*
 - The quorum pattern extends from two models to three: Opus + Kimi + LongCat, any two of which can arbitrate a finding without needing Sonnet 5 as tiebreaker. Cost of a full three-way pass: ~$0.071 + $0.103 + $0.073 = $0.247 — still cheaper than the rejected Opus+Kimi+Sonnet-5 quorum ($0.298) despite adding a third opinion, because LongCat undercuts Sonnet 5 on cost while clearing the discriminator Sonnet 5 fails.
 - Discovery of additional Tier-0 sec-planner candidates (e.g., a future Mistral-native direct that scores 3/3 PAI-specific) would extend this ADR as a sibling, not replace it. LongCat 2.0 (2026-08-08) is the first realization of that clause.
 - **2026-07-09 addendum:** three new Tier-1 slots (Cohere command-a-plus, Devstral Med, DeepSeek V4 Flash) give PAI provider redundancy across five surfaces (Anthropic, OpenRouter, Mistral-direct, Cohere-direct, local) for threat-model work — no single provider outage blocks the whole pipeline. The local-tier finding (`mistral-small-3.1-24b` is the sole PAI-2/3 local model) establishes that **general unified-bench rank does not predict threat-model fitness** — the prod champ (`qwen3:30b-a3b`, 42/53 unified) scores worst-in-class here (5.86/10, PAI 0/3). Any future local-model promotion to production must be re-validated against the threat-model suite separately, not assumed from unified-bench rank.

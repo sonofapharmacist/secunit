@@ -33,6 +33,7 @@ import { createInterface } from 'readline'
 import { parse as parseYaml, stringify as yamlStringify } from 'yaml'
 import { runSemanticLeakScan, PROSE_EXTS, type SemanticFlag } from './SemanticLeakGate'
 import { changelogSection, githubRepoSlug } from './lib/changelog-section'
+import { filterSkillRoutingLines } from './lib/skill-routing-filter'
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -60,7 +61,7 @@ const PRIVATE_CONFIG_PATH = join(PAI_SRC, 'USER', 'Config', 'release-private.ts'
 const PRIVATE_CONFIG_LOADED = existsSync(PRIVATE_CONFIG_PATH)
 const PRIV: {
   WORK_CLIENT_SKILLS: Set<string>; PRIVATE_SKILL_DIRS: Set<string>
-  SANITIZATIONS: Sanitization[]; PRIVATE_PATTERNS: ScanPattern[]
+  SANITIZATIONS: Sanitization[]; PRIVATE_PATTERNS: ScanPattern[]; PATH_RENAMES?: Array<[string, string]>; PRIVATE_PULSE_JOBS?: string[]; PRIVATE_PULSE_FILES?: string[]
 } = PRIVATE_CONFIG_LOADED
   ? await import(PRIVATE_CONFIG_PATH)
   : { WORK_CLIENT_SKILLS: new Set(), PRIVATE_SKILL_DIRS: new Set(), SANITIZATIONS: [], PRIVATE_PATTERNS: [] }
@@ -81,7 +82,7 @@ const PRIVATE_SKILL_DIRS: Set<string> = PRIV.PRIVATE_SKILL_DIRS
 const PUBLIC_SKILL_DIR_ALLOWLIST = new Set([
   'Agents', 'ApertureOscillation', 'Aphorisms', 'Apify', 'ArXiv', 'Art',
   'BeCreative', 'BitterPillEngineering', 'BrightData', 'Browser',
-  'ContextSearch', 'Council', 'CreateCLI', 'CreateSkill',
+  'ContextSearch', 'Council', 'CreateCLI', 'CreateSkill', 'SecureDesignReview',
   'Delegation', 'DualCheck', 'Evals', 'ExtractWisdom', 'Fabric', 'FirstPrinciples', 'ISA',
   'Ideate', 'Interceptor', 'Interview', 'IterativeDepth', 'Knowledge', 'Loop',
   'Migrate', 'Optimize', 'PAIUpgrade', 'PrivateInvestigator', 'Prompting',
@@ -286,7 +287,9 @@ function stage() {
     // check enforces the documented `skills/_*` convention so a newly-created private
     // skill is excluded by default rather than shipping until someone remembers to
     // add it here. A private skill once shipped through this gap.
-    if (PRIVATE_SKILL_DIRS.has(entry) || entry.startsWith('_')) continue
+    // Dot-entries are never skills: skills/.trash is Claude Code's store of replaced skill versions
+    // (it once held an old copy of a work-client skill).
+    if (PRIVATE_SKILL_DIRS.has(entry) || entry.startsWith('_') || entry.startsWith('.')) continue
     const src = join(SKILLS_SRC, entry)
     if (!statSync(src).isDirectory()) continue
     cpSync(src, join(SKILLS_DEST, entry), { recursive: true })
@@ -301,6 +304,30 @@ function stage() {
   } else {
     log('  ⚠ hooks/ not found — skipping')
   }
+
+  stageWhetstone()
+}
+
+// Whetstone (headless page reader) ships at PAI/TOOLS/whetstone/, where its source is tracked in this
+// repo (the standalone repo was mothballed 2026-12-11) and where the launcher (PAI/TOOLS/Whetstone.ts)
+// runs it. stage() already copied it with the rest of PAI/. Here we strip only what is local to this
+// host: vendor/ (the curl-impersonate binary; public installs download it against the sha256 pin) and
+// node_modules/. The SDR, bench/ and probe/ never moved here; they're listed as a backstop. A missing
+// src/cli.ts fails the release unless SECUNIT_ALLOW_NO_WHETSTONE=1 (the launcher then exits 6).
+const WHETSTONE_STRIP = ['vendor', 'node_modules', 'security-review', 'bench', 'probe']
+function stageWhetstone() {
+  const tools = join(STAGE_ROOT, 'PAI', 'TOOLS')
+  const dest = join(tools, 'whetstone')
+  rm(join(tools, 'whetstone.new')); rm(join(tools, 'whetstone.old'))
+  const allowNone = process.env.SECUNIT_ALLOW_NO_WHETSTONE === '1'
+  if (!existsSync(join(dest, 'src', 'cli.ts'))) {
+    rm(dest)
+    if (allowNone) { log('  ⚠ whetstone not installed — shipping without it (SECUNIT_ALLOW_NO_WHETSTONE=1)'); return }
+    fail('whetstone source missing at PAI/TOOLS/whetstone/; restore it from git, or set SECUNIT_ALLOW_NO_WHETSTONE=1')
+    process.exit(1)
+  }
+  for (const d of WHETSTONE_STRIP) rm(join(dest, d))
+  log(`  ✓ PAI/TOOLS/whetstone/ (stripped: ${WHETSTONE_STRIP.join(', ')})`)
 }
 
 // ── Strip: remove private zones ───────────────────────────────────────────────
@@ -409,24 +436,63 @@ function strip() {
   rm(join(pai, '.quote-cache'))
   log('  ✓ .quote-cache stripped (regenerates from Aphorisms DB on first run)')
 
-  // --- FreeTierEvals/threat_model_bench_results/ → strip (personal run history,
-  // not a template — slot_label fields name GP's local machines) --
-  rm(join(pai, 'TOOLS', 'FreeTierEvals', 'threat_model_bench_results'))
-  log('  ✓ TOOLS/FreeTierEvals/threat_model_bench_results/ stripped (personal bench run history)')
-
-  // --- FreeTierEvals run artifacts → strip (same reason: per-run JSON names GP's hosts,
-  // home path and Tailscale IP; 681 identifier hits on 2026-09-26). The tools regenerate them:
-  // bench_model.ts recreates model_scoreboard.jsonl on its first run.
+  // --- FreeTierEvals → ship the bench code and its fixtures only (allowlist) --
+  // Every bench run drops a new dated folder or results file, and per-run JSON names GP's hosts,
+  // home path, Tailscale IP and email (681 hits on 2026-09-26, 216 on 2026-12-11 with a denylist).
+  // So keep only top-level code (.ts/.py/.sh) plus the named fixtures; strip everything else.
+  // The tools regenerate their own outputs (bench_model.ts recreates model_scoreboard.jsonl).
   const fte = join(pai, 'TOOLS', 'FreeTierEvals')
-  for (const artifact of ['sweep_results', 'model_scoreboard.jsonl', 'model_scoreboard.jsonl.bak',
-    'unified_bench_results.jsonl', 'threat_rescored.jsonl', '__pycache__', 'scoreboard_meta.json']) {
-    rm(join(fte, artifact))
+  const FTE_KEEP_DIRS = new Set(['threat_v2_fixtures', 'agent_loop_bench'])
+  const FTE_KEEP_FILES = new Set(['threat_v2_key.json'])
+  let fteStripped = 0
+  if (existsSync(fte)) {
+    for (const entry of readdirSync(fte)) {
+      const full = join(fte, entry)
+      const isDir = lstatSync(full).isDirectory()
+      const keep = isDir ? FTE_KEEP_DIRS.has(entry) : (FTE_KEEP_FILES.has(entry) || /\.(ts|py|sh)$/.test(entry))
+      if (!keep) { rm(full); fteStripped++ }
+    }
+    rm(join(fte, 'agent_loop_bench', 'results'))
+  }
+  log(`  ✓ TOOLS/FreeTierEvals: shipped code + fixtures only (${fteStripped} run artifacts stripped, plus agent_loop_bench/results/)`)
+
+  // --- Host-specific tools → strip or neutralize --
+  // Gardener/ is an experiment against GP's work Obsidian vault (vault paths, embed host); nothing
+  // shipped imports it and no Pulse job runs it.
+  rm(join(pai, 'TOOLS', 'Gardener'))
+  // Staged paths whose names carry a private host name are renamed, in order, from PATH_RENAMES in
+  // release-private.ts (the names live there, not here). SANITIZATIONS then rewrites references to match.
+  for (const [from, to] of PATH_RENAMES) {
+    const src = join(STAGE_ROOT, from)
+    if (!existsSync(src)) continue
+    cpSync(src, join(STAGE_ROOT, to), { recursive: true }); rm(src)
+  }
+  // night-watch and night-lane check or drive GP's two hosts over ssh; on a fresh install they'd fail
+  // every night (or ssh somewhere unexpected). Ship them disabled; enabling is an explicit choice.
+  if (existsSync(pulseToml)) {
+    let toml = readFileSync(pulseToml, 'utf-8'), off = 0
+    for (const job of ['night-watch', 'night-lane']) {
+      const re = new RegExp(`(name = "${job}"[\\s\\S]*?\\nenabled = )true`)
+      if (re.test(toml)) { toml = toml.replace(re, '$1false'); off++ }
+    }
+    // Personal Pulse jobs (PRIVATE_PULSE_JOBS in release-private.ts) don't ship at all: each job is one
+    // blank-line-separated chunk (its comment plus its [[job]] table), so drop the whole chunk.
+    const before = toml.split('\n\n').length
+    toml = toml.split('\n\n').filter(chunk => {
+      const name = /^name = "([^"]+)"/m.exec(chunk)?.[1]
+      return !(chunk.includes('[[job]]') && name && PRIVATE_PULSE_JOBS.includes(name))
+    }).join('\n\n')
+    const dropped = before - toml.split('\n\n').length
+    if (dropped !== PRIVATE_PULSE_JOBS.length) fail(`  ⚠ PULSE.toml: dropped ${dropped} private jobs, expected ${PRIVATE_PULSE_JOBS.length}`)
+    for (const rel of PRIVATE_PULSE_FILES) rm(join(STAGE_ROOT, rel))
+    writeFileSync(pulseToml, toml, 'utf-8')
+    log(`  ✓ PULSE.toml: ${dropped} personal jobs removed`)
+    log(`  ✓ Gardener/ stripped; ${PATH_RENAMES.length} private-named paths renamed; ${off} host-specific Pulse jobs disabled`)
   }
 
   // --- Private tests → strip (they assert on the private skill-routing config and name work-client skills) --
   for (const test of [['__tests__', 'skill-routing.test.ts'], ['lib', 'tier-inference.test.ts']]) rm(join(pai, 'TOOLS', ...test))
   log('  ✓ private routing tests stripped (skill-routing.test.ts, tier-inference.test.ts)')
-  log('  ✓ TOOLS/FreeTierEvals run artifacts stripped (sweep_results/, scoreboard, unified/rescore JSONL, __pycache__/)')
 
   // --- secunit README → promote to repo root -------------------
   const readmeSrc = join(pai, 'DOCUMENTATION', 'secunit-README.md')
@@ -683,24 +749,13 @@ description: |
     // work-client skill blocks survives the filter untouched).
     // Re-parse before returning it — ship the safe empty-skills doc instead of
     // an unvalidated guess if the fallback's own output doesn't parse either.
+    // filterSkillRoutingLines also re-parses its output and returns null if any
+    // work-client skill name survived, so an unrecognized YAML spelling fails closed.
     if (existsSync(srcPath)) {
-      const lines = readFileSync(srcPath, 'utf-8').split('\n')
-      const out: string[] = []
-      let skip = false
-      for (const line of lines) {
-        const name = line.match(/^\s+-\s+name:\s+"?([^"\s]+)"?/)?.[1]
-        if (name && WORK_CLIENT_SKILLS.has(name)) { skip = true }
-        else if (skip && /^\s+-\s+name:/.test(line)) { skip = false }
-        if (!skip) out.push(line)
-      }
-      const fallbackOutput = out.join('\n')
-      try {
-        parseYaml(fallbackOutput)
-        return fallbackOutput
-      } catch (reparseErr) {
-        log(`  ⚠ buildSkillRouting fallback output failed YAML re-validation: ${(reparseErr as Error).message.split('\n')[0]}`)
-        log(`    Shipping empty-skills doc instead of unvalidated fallback output.`)
-      }
+      const fallbackOutput = filterSkillRoutingLines(readFileSync(srcPath, 'utf-8'), WORK_CLIENT_SKILLS)
+      if (fallbackOutput !== null) return fallbackOutput
+      log(`  ⚠ buildSkillRouting fallback output failed re-validation (unparseable, or a work-client skill survived the line filter).`)
+      log(`    Shipping empty-skills doc instead of unvalidated fallback output.`)
     }
   }
   return header + 'skills: []\n'
@@ -717,6 +772,9 @@ export interface Sanitization {
 // PAI/USER/Config/release-private.ts: it rewrites the STAGED copy only. Never edit the live source to
 // hide an IP/hostname. 875542f2 did that to NightlyCodeReview.ts and silently disabled its pre-filter.
 const SANITIZATIONS: Sanitization[] = PRIV.SANITIZATIONS
+const PATH_RENAMES: Array<[string, string]> = PRIV.PATH_RENAMES ?? []
+const PRIVATE_PULSE_JOBS: string[] = PRIV.PRIVATE_PULSE_JOBS ?? []
+const PRIVATE_PULSE_FILES: string[] = PRIV.PRIVATE_PULSE_FILES ?? []
 
 function sanitize() {
   log('\n🧹 Sanitizing personal identifiers in public code')
@@ -744,21 +802,24 @@ const PERSONAL_PATTERNS: ScanPattern[] = [
   // Tailscale CGNAT block (the 100.64/10 range)
   // agy-egress-lockdown.sh lists the reserved ranges it rejects (RFC 1918, RFC 6598
   // CGNAT, loopback, link-local) as CIDR blocks: generic, not personal addresses.
+  // Whetstone's SSRF denylist (src/address.ts), its jail scripts and three test files carry the same
+  // generic blocks, plus test targets at the first address of each range and Tailscale's well-known
+  // quad-100 resolver. Reviewed 2026-12-10: no host addresses from this network.
   {
     re: /\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+\b/g,
     label: 'tailscale-ip',
-    whitelist: /PAI\/TOOLS\/agy-egress-lockdown\.sh$/,
+    whitelist: /PAI\/TOOLS\/agy-egress-lockdown\.sh$|PAI\/TOOLS\/whetstone\/(src\/address\.ts|scripts\/(install-jail|jail-probe)\.sh|test\/(address|target|cli|fetch)\.test\.ts)$/,
   },
   // RFC-1918 LAN
   {
     re: /\b192\.168\.\d+\.\d+\b/g,
     label: 'lan-ip',
-    whitelist: /CommandInjection\.md$|skills\/Fabric\/Patterns\/|skills\/ISA\/Examples\/|PAI\/TOOLS\/agy-egress-lockdown\.sh$/,
+    whitelist: /CommandInjection\.md$|skills\/Fabric\/Patterns\/|skills\/ISA\/Examples\/|PAI\/TOOLS\/agy-egress-lockdown\.sh$|PAI\/TOOLS\/whetstone\/(src\/address\.ts|scripts\/(install-jail|jail-probe)\.sh|test\/(address|target|cli|fetch)\.test\.ts)$/,
   },
   {
     re: /\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g,
     label: 'lan-ip-10',
-    whitelist: /skills\/Fabric\/Patterns\/|skills\/ISA\/Examples\/|PAI\/TOOLS\/agy-egress-lockdown\.sh$/,
+    whitelist: /skills\/Fabric\/Patterns\/|skills\/ISA\/Examples\/|PAI\/TOOLS\/agy-egress-lockdown\.sh$|PAI\/TOOLS\/whetstone\/(src\/address\.ts|scripts\/(install-jail|jail-probe)\.sh|test\/(address|target|cli|fetch)\.test\.ts)$/,
   },
   // Personal patterns (machine names, usernames, domains, employer, name, email) are appended
   // from PAI/USER/Config/release-private.ts, so this file never carries them.

@@ -31,11 +31,36 @@ export interface Target {
   maxAgeDays: number
   /** Optional filter on the entry/file basename */
   match?: RegExp
+  /** Optional veto: return true to keep an otherwise-old entry */
+  keep?: (name: string) => boolean
 }
 
 export interface Candidate { path: string; bytes: number }
 
-export function targets(home: string): Target[] {
+/**
+ * Session ids whose transcript was written within the window. A canary file keeps its
+ * SessionStart mtime for the life of the session, so age alone would prune the canary of
+ * a session still running after maxAgeDays — and CanaryInspector fails open with no file.
+ */
+export function liveSessionIds(projectsDir: string, maxAgeDays: number, now = Date.now()): Set<string> {
+  const live = new Set<string>()
+  const cutoff = now - maxAgeDays * DAY_MS
+  if (!existsSync(projectsDir)) return live
+  for (const proj of readdirSync(projectsDir)) {
+    try {
+      for (const name of readdirSync(join(projectsDir, proj))) {
+        if (!name.endsWith('.jsonl')) continue
+        if (lstatSync(join(projectsDir, proj, name)).mtimeMs > cutoff) live.add(name.slice(0, -6))
+      }
+    } catch { /* not a dir, or vanished */ }
+  }
+  return live
+}
+
+const CANARY_MAX_AGE_DAYS = 7
+
+export function targets(home: string, paiDir = process.env.PAI_DIR || join(home, '.claude', 'PAI')): Target[] {
+  let live: Set<string> | undefined
   return [
     // bun re-downloads on the next install; 30d keeps active projects warm.
     { name: 'bun-cache', root: join(home, '.bun/install/cache'), scope: 'entries', maxAgeDays: 30 },
@@ -47,6 +72,14 @@ export function targets(home: string): Target[] {
     { name: 'secunit-stage', root: join(home, '.cache/secunit-stage'), scope: 'entries', maxAgeDays: 3 },
     // Self-updaters (agy) leave the previous binary behind as *.old.
     { name: 'old-binaries', root: join(home, '.local/bin'), scope: 'entries', maxAgeDays: 7, match: /\.old$/ },
+    // CanarySession writes a fresh canary on every SessionStart (new, resume, compact), so an
+    // old file is never read again unless its session is still running: those are kept.
+    {
+      name: 'session-canaries', root: join(paiDir, 'MEMORY', 'OBSERVABILITY'), scope: 'entries',
+      maxAgeDays: CANARY_MAX_AGE_DAYS, match: /^session-canary-.+\.json$/,
+      keep: (name) => (live ??= liveSessionIds(join(home, '.claude', 'projects'), CANARY_MAX_AGE_DAYS))
+        .has(name.slice('session-canary-'.length, -'.json'.length)),
+    },
   ]
 }
 
@@ -74,7 +107,7 @@ export function selectOld(t: Target, now = Date.now()): Candidate[] {
   const consider = (p: string, name: string) => {
     if (t.match && !t.match.test(name)) return false
     const st = lstatSync(p)
-    return st.mtimeMs <= cutoff
+    return st.mtimeMs <= cutoff && !t.keep?.(name)
   }
   if (t.scope === 'entries') {
     for (const name of readdirSync(t.root)) {

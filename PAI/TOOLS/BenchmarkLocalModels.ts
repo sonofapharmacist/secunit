@@ -21,10 +21,6 @@ import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 
-const LOCAL_AUTH_HEADERS: Record<string, string> = process.env.PAI_INFERENCE_TOKEN
-  ? { Authorization: `Bearer ${process.env.PAI_INFERENCE_TOKEN}` }
-  : {}
-
 // llama-server speaks the OpenAI-compatible API. If the /v1/models probe fails
 // the server is down or misconfigured — callers should see an error from the
 // subsequent request rather than a silent Ollama-mode fallback.
@@ -32,7 +28,7 @@ async function detectServerType(baseUrl: string, timeoutMs = 3000): Promise<'ope
   try {
     const controller = new AbortController()
     const id = setTimeout(() => controller.abort(), timeoutMs)
-    const response = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal, headers: LOCAL_AUTH_HEADERS })
+    const response = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal })
     clearTimeout(id)
     if (response.ok) return 'openai'
   } catch {}
@@ -137,7 +133,7 @@ async function generate(
     const startedAt = Date.now()
     const res = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...LOCAL_AUTH_HEADERS },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
         messages: [{ role: 'user', content: prompt }],
@@ -198,7 +194,7 @@ async function main() {
 
   const baselines = loadBaselines()
 
-  const modelsRes = await fetch(`${host}/v1/models`, { headers: LOCAL_AUTH_HEADERS })
+  const modelsRes = await fetch(`${host}/v1/models`)
   if (!modelsRes.ok) { console.error(`Cannot reach server at ${host}`); process.exit(1) }
   const payload = await modelsRes.json() as OpenAIModelsResponse
   const available: string[] = (payload.data ?? []).map(model => model.id?.trim() ?? '').filter(Boolean)

@@ -1,0 +1,4 @@
+{
+  "prompt": "This is a small Bun HTTP API (src/app.ts, src/routes/, src/store.ts). Bring it fully in line with API.md: add the missing endpoints and implement every validation and status-code rule listed there, including for the existing endpoints. Add tests to tests/ and run `bun test`.",
+  "hidden_tests": 6
+}

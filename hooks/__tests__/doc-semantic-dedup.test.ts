@@ -13,6 +13,11 @@ describe('sameTarget', () => {
     expect(sameTarget(e('A.md', 'one line'), e('A.md', 'another line'))).toBe(false);
     expect(sameTarget(e('A.md', ''), e('A.md', 'anything'))).toBe(false);
   });
+  test('a short generic target only matches itself, not every line containing it (finding b2eba07d)', () => {
+    expect(sameTarget(e('A.md', '|'), e('A.md', '| `hooks/LoadContext.hook.ts` | Injects startup files |'))).toBe(false);
+    expect(sameTarget(e('A.md', 'the'), e('A.md', 'the security pipeline runs first'))).toBe(false);
+    expect(sameTarget(e('A.md', '|'), e('A.md', ' | '))).toBe(true);
+  });
 });
 
 describe('newProposals', () => {

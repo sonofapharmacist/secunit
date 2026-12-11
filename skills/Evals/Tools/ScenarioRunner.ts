@@ -13,6 +13,7 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { spawnSync } from 'child_process';
 import { resolve, basename, dirname, join } from 'path';
 import scenario, { type ScenarioConfig, type ScenarioResult } from '@langwatch/scenario';
 import { buildTrial } from './ScenarioToTranscript.ts';
@@ -62,8 +63,15 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 }
 
 function requireAnthropicKey(): void {
+  // The key isn't exported from the shell (so Bash-tool subprocesses can't read it); fetch it from
+  // passage for this process only. @ai-sdk/anthropic reads process.env, so set it there.
   if (!process.env.ANTHROPIC_API_KEY) {
-    process.stderr.write('\nERROR: ANTHROPIC_API_KEY is not set. scenario\'s UserSimulatorAgent and JudgeAgent require it.\nExport it in your shell, or add it to your environment, before running a scenario.\n\n');
+    const r = spawnSync('passage', ['show', 'api/anthropic'], { encoding: 'utf-8', stdio: 'pipe', timeout: 10_000 })
+    const key = r.status === 0 ? (r.stdout ?? '').trim() : ''
+    if (key) process.env.ANTHROPIC_API_KEY = key
+  }
+  if (!process.env.ANTHROPIC_API_KEY) {
+    process.stderr.write('\nERROR: ANTHROPIC_API_KEY is not set. scenario\'s UserSimulatorAgent and JudgeAgent require it.\nExport it in your shell, or store it in passage at api/anthropic, before running a scenario.\n\n');
     process.exit(3);
   }
 }

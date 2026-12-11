@@ -1,6 +1,6 @@
 ---
 name: WriteStory
-description: "Constructs fiction across seven simultaneous narrative layers (Meaning, Character Change, Plot, Mystery, World, Relationships, Prose) powered by Will Storr's Science of Storytelling, Pressfield's structure framework (Concept/Hook/Clothesline/Theme-as-question/Villain/Gift), and Mark Forsyth's Elements of Eloquence for rhetorical figures. Character arcs follow Storr's sacred flaw → crisis → transformation model. Anti-cliche system bans generic AI patterns. Story Bible is PRD-based — maps all 7 layers from first scene to final beat. Scales from short story to multi-book series. Aesthetic is configurable per project (Adams, Tolkien, sparse sci-fi, etc.). Five workflows: Interview (extract story ideas), BuildBible (full layered plan), Explore (brainstorm/what-if), WriteChapter (prose with rhetorical devices), Revise (edit/polish/rewrite). USE WHEN: write story, fiction, novel, short story, book, chapter, story bible, character arc, plot outline, creative writing, worldbuilding, dialogue, prose, interview, build bible, brainstorm, explore ideas, what if, write chapter, write scene, write prose, revise, edit, improve, polish, rewrite, Will Storr, rhetorical figures, draft story, create story plan. NOT FOR narrative summaries of real content (use a narrative-explanation skill). NOT FOR AI-ism auditing (use a writing-audit skill)."
+description: "Fiction and satire writing. Long-form: seven-layer story bibles (Storr, Pressfield, Forsyth), chapters, revision. Episodic: universe bibles for satire and running bits, short pieces gated for canon, gags, and punch direction. USE WHEN write story, novel, short story, chapter, story bible, character arc, worldbuilding, brainstorm, revise, satire, parody, Onion-style, headline, running gag, shared universe, episodic series, parody card. NOT FOR summaries of real content or AI-ism audits."
 effort: high
 ---
 
@@ -36,6 +36,8 @@ Running the **WorkflowName** workflow in the **WriteStory** skill to ACTION...
 | **Explore** | "explore ideas", "brainstorm", "creative exploration", "what if" | `Workflows/Explore.md` |
 | **WriteChapter** | "write chapter", "write scene", "write prose", "draft" | `Workflows/WriteChapter.md` |
 | **Revise** | "revise", "edit", "improve", "polish", "rewrite" | `Workflows/Revise.md` |
+| **BuildUniverse** | "build a universe", "satire bible", "series bible for a running bit", "canon for this bit" | `Workflows/BuildUniverse.md` |
+| **WritePiece** | "write a headline", "write a satire piece", "next card", "parody of a [document]" | `Workflows/WritePiece.md` |
 
 ## The Seven Story Layers
 
@@ -70,6 +72,7 @@ Every story in this system is constructed across seven simultaneous layers:
 - **Scale:** Short story (100s of ISC) to multi-book series (10,000s of ISC)
 - **Anti-Cliche:** Built-in freshness system bans generic AI patterns
 - **Aesthetic:** Configurable per project (Adams, Tolkien, sparse sci-fi, etc.)
+- **Episodic mode:** BuildUniverse + WritePiece for satire and running bits. A world that never changes, kept consistent by a canon ledger, UCB-style running gags (heighten or drop), and `Tools/UniverseLint.ts`. Universe bibles live in `${PAI_DIR}/USER/SKILLCUSTOMIZATIONS/WriteStory/Universes/<slug>/`.
 
 ## Examples
 
@@ -100,7 +103,22 @@ User: "Write chapter 3 based on the story bible"
 → Produces fresh, anti-cliche prose in configured aesthetic
 ```
 
+**Example 4: A satire piece in an existing universe**
+```
+User: "Write the next card for the running bit"
+→ Invokes WritePiece workflow
+→ Reads the universe bible: editorial lines, ledger, gag registry, open threads
+→ Brief → headline first → draft from the digest
+→ Writers' room: 15–20 headlines (other models optional for punch-up), writer or audience picks
+→ Drafts, runs Tools/UniverseLint.ts, one read for landing and punch direction
+→ Ships, then updates the bible
+```
+
 ## Gotchas
+
+- **Pick the mode first.** One story that changes → BuildBible. Many standalone pieces in a world that doesn't change → BuildUniverse. Running satire through BuildBible produces character arcs nobody wants. Characters in an episodic universe never learn, and that's the joke.
+- **Check canon with code, not critic prompts.** LLM critic panels both rubber-stamp bad pieces and fabricate violations, so stacking review prompts doesn't help. Universe canon is checked by `Tools/UniverseLint.ts` against the bible's `lint` block. The remaining judgment (does it land, does it punch up) gets one read. Quality comes from the writers' room: many pitches, then a human or audience picks.
+- **A bible digest alone drifts.** Cold models given only a universe digest recap the whole canon, move one character's trait onto another, and invent plausible real-sounding company names. Lint every model-written draft, even one that looks right.
 
 - **Uses Will Storr's storytelling science** — not generic creative writing. The methodology matters.
 - **Story bibles are the source of truth for series continuity.** Always read the bible before writing new content.

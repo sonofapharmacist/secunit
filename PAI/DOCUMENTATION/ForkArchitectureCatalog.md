@@ -22,7 +22,7 @@ Five enforcement points across the session lifecycle, six inspectors, fail-close
 
 **Inspectors** (priority-ordered, short-circuit on deny): Pattern(100), Canary(95), Prompt(95), Egress(90), Injection(80), Rules(50).
 
-**Honest provenance.** The pipeline skeleton was inherited, not written here — `SecurityPipeline.hook.ts` (75→115), `pipeline.ts` (115→118), `PatternInspector.ts` (220→335), `EgressInspector.ts` (77→105), `RulesInspector.ts` (117→134), `ContentScanner.hook.ts` (58→90), `PromptGuard.hook.ts` (96→116). `SmartApprover.ts` is untouched at 188 lines.
+**Honest provenance.** The pipeline skeleton was inherited, not written here — `SecurityPipeline.hook.ts` (75→115), `pipeline.ts` (115→118), `PatternInspector.ts` (220→335), `EgressInspector.ts` (77→105), `RulesInspector.ts` (117→144), `ContentScanner.hook.ts` (58→90), `PromptGuard.hook.ts` (96→116). `SmartApprover.ts` is untouched at 188 lines.
 
 **What is genuinely new here:**
 - **The fail-closed correction.** Upstream `pipeline.ts` caught inspector exceptions, logged an `alert`, and called `continue` — proceeding with the tool call after skipping the failed layer. This fork returns `requireApproval(...)` instead. A skipped inspector is indistinguishable from a bypass; this is the substantive security fix in the subsystem and it was made against inherited code.
@@ -75,7 +75,7 @@ The through-line: **replacing model-mediated steps with deterministic ones**, an
 
 Since the first catalog, the bench discipline tightened in three ways:
 - **One command, both benches.** `bench_model.ts` runs the 53-point unified bench and the threat-model bench together and appends one row to a scoreboard, so no model gets routed on half its evidence.
-- **The grader was audited, and history rescored.** A threat-grader parser bug (a 1–5 scale scored as full marks; a swapped JSON shape scored as zero) was found, fixed, and every stored result re-parsed with `rescore_threat.ts`. No routing slot moved, but the historical record was annotated rather than silently rewritten.
+- **The grader was audited, and history rescored.** Two threat-grader parser bugs (a 1–5 scale scored as full marks; declared coverage overriding a 4/4 breakdown) were found and fixed, and every stored result re-parsed with `rescore_threat.ts`. No routing slot moved, but the historical record was annotated rather than silently rewritten.
 - **One run is a band, not a rank.** Coverage saturates, so single threat runs cluster in bands. Routing slots now need three runs reported as mean and minimum. A model first scored 9.04 re-ran at 8.04, 8.04, 8.04 — exactly the failure the rule exists to catch.
 
 A `workload_bench.ts` layer tests models on real PAI use cases (pass^k plus latency percentiles), which is what an 8/10 bench score cannot tell you about whether a model follows a house format.

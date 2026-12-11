@@ -26,7 +26,7 @@ Create ONE focused query optimized for each researcher's strengths:
 - **Claude**: Academic depth, detailed analysis, scholarly sources
 - **Gemini**: Multi-perspective synthesis, cross-domain connections
 - **Grok**: Contrarian, fact-based perspective; long-term truth over short-term trend; social/political nuance
-- **agy**: Real browser fetch (handles JS-rendered pages, Reddit, HN, social); Google Search native; subscription-backed zero marginal cost
+- **agy**: Real browser fetch (handles JS-rendered pages, HN, social; never Reddit URLs, which are paste-only); Google Search native; subscription-backed zero marginal cost
 - **hermes (DeepSeek)**: Training-knowledge perspective (no live web); different training distribution — Chinese tech ecosystem, non-Western sourcing, geopolitical framing; zero marginal cost via Nous Portal free tier
 
 ### Step 2: Launch 5 Researchers in Parallel

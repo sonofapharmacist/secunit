@@ -51,14 +51,6 @@ const BACKENDS: BackendConfig[] = [
     script: 'source ~/.claude/minimax.sh',
     contextWindow: '128K',
   },
-  {
-    name: 'Ollama autogen',
-    hostname: 'your-ollama-host.example.com:11436',
-    url: 'http://your-ollama-host.example.com:11436/api/tags',
-    expectedStatus: 200,
-    script: 'source ~/.claude/offline.sh',
-    contextWindow: 'model-dependent',
-  },
 ];
 
 async function probeBackend(backend: BackendConfig): Promise<BackendHealth> {
@@ -131,7 +123,6 @@ function getActiveBackend(): string {
   if (baseUrl.includes('anthropic.com')) return 'Anthropic direct';
   if (baseUrl.includes('z.ai')) return 'Z.ai GLM';
   if (baseUrl.includes('minimax.io')) return 'MiniMax M3';
-  if (baseUrl.includes('your-ollama-host.example.com') || baseUrl.includes('11436')) return 'Ollama autogen';
   return `Unknown (${baseUrl})`;
 }
 
@@ -142,7 +133,6 @@ function getRecommendation(results: BackendHealth[]): string {
   const fallbackOrder: { name: string; script: string }[] = [
     { name: 'Z.ai GLM', script: 'source ~/.claude/glm.sh' },
     { name: 'MiniMax M3', script: 'source ~/.claude/minimax.sh' },
-    { name: 'Ollama autogen', script: 'source ~/.claude/offline.sh' },
   ];
 
   for (const { name, script } of fallbackOrder) {

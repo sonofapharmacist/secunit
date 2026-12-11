@@ -21,17 +21,32 @@
  */
 
 import { spawnSync } from "child_process"
-import { appendFileSync, mkdirSync, readFileSync } from "fs"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs"
 import { dirname, join } from "path"
 import { runJailed } from "./AgyJail"
 import { inference } from "./Inference"
 import { appendCascadeRow, loadFloors, runCascade } from "./lib/cascade"
 import { prefilterCall, prefilterContract, type PrefilterResult } from "./lib/prefilter-cascade"
+import { chunkDiff, type DiffChunk } from "./lib/diff-chunker"
 import { alertsForRun, applyIncoming, CLOSED_STATUSES, isStatus, loadQueue, OPEN_STATUSES, priorFindingsFor, saveQueue, setStatus, type Finding, type Outcome, type ReviewAlert } from "./lib/review-queue"
 
 const HOME = process.env.HOME ?? ""
 const QUEUE_PATH = join(HOME, ".claude", "PAI", "MEMORY", "STATE", "code-review-queue.jsonl")
 const EVAL_PATH = join(HOME, ".claude", "PAI", "MEMORY", "STATE", "local-review-eval.jsonl")
+/** Last run per label, stamped by the run itself: true whichever scheduler started it (night-lane chain or Pulse). */
+export const RUNS_PATH = join(HOME, ".claude", "PAI", "MEMORY", "STATE", "code-review-runs.json")
+
+export interface RunStamp { at: string; exit: number; repo: string }
+
+/** Merge one label's stamp into the runs file (write-then-rename so a crash never leaves it half-written). */
+export function stampRun(path: string, label: string, stamp: RunStamp): void {
+  let runs: Record<string, RunStamp> = {}
+  try { if (existsSync(path)) runs = JSON.parse(readFileSync(path, "utf-8")) } catch { runs = {} }
+  runs[label] = stamp
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path + ".tmp", JSON.stringify(runs, null, 2) + "\n")
+  renameSync(path + ".tmp", path)
+}
 const INFERENCE_TOOL = join(HOME, ".claude", "PAI", "TOOLS", "Inference.ts")
 
 // 2026-08-08: found live — this pipeline's `spawnSync("claude", ...)` calls were inheriting
@@ -108,13 +123,21 @@ const FINDINGS_SCHEMA = {
 // (300s/600s) since those genuinely can take that long.
 const GIT_SPAWN_TIMEOUT_MS = 30_000
 
-function hadCommitsInLast24h(repoPath: string): boolean {
+/**
+ * Did the repo get commits in the last 24h? A git failure (missing path, not a repo, timeout)
+ * is an error, not "no": it used to read as a clean night and exit 0. A repo with no commits
+ * yet is a genuine "no".
+ */
+export function recentCommits(repoPath: string): { ok: true; any: boolean } | { ok: false; error: string } {
   const result = spawnSync("git", ["-C", repoPath, "log", "--since=24.hours", "--oneline"], {
     encoding: "utf-8",
     stdio: "pipe",
     timeout: GIT_SPAWN_TIMEOUT_MS,
   })
-  return result.status === 0 && result.stdout.trim().length > 0
+  if (result.status === 0) return { ok: true, any: result.stdout.trim().length > 0 }
+  const stderr = (result.stderr ?? "").trim()
+  if (/does not have any commits yet/.test(stderr)) return { ok: true, any: false }
+  return { ok: false, error: result.error?.message ?? (stderr.split("\n")[0] || `git exited ${result.status}`) }
 }
 
 const EMPTY_TREE_HASH = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -134,6 +157,8 @@ const DIFF_NOISE_EXCLUDES = [
   ":(exclude)**/reasoning-probe-*.json",
   ":(exclude)**/_arch-state.json",
   ":(exclude)**/Performance/aggregator-state.json",
+  // Saved model answers from benches (2026-10-15: 8 of 11 findings were "bugs" in Qwen's C_*.txt outputs).
+  ":(exclude)PAI/MEMORY/WORK/**/archive/**",
 ]
 
 /** Returns the diff text, or null if diff computation itself failed (distinct from a genuinely empty diff). */
@@ -236,38 +261,6 @@ const MAX_DIFF_CHARS_FOR_LOCAL_REVIEW = 40_000
 // routine diffs, small enough to stay well clear of the size that triggered the refusal.
 const MAX_DIFF_CHARS_FOR_SONNET_VALIDATION = 200_000
 
-const CODE_EXTENSIONS = [
-  ".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs", ".rb", ".java", ".c", ".cpp", ".h",
-  ".hpp", ".sh", ".bash", ".sql", ".swift", ".kt",
-]
-
-/** Reorders per-file diff chunks so code files come before docs/config/data before truncation.
- * `git diff` output is alphabetical by path — on a real repo that means docs (DOCUMENTATION/,
- * MEMORY/) sort before code (PAI/TOOLS/, hooks/) and eat the entire truncation budget, so the
- * local pass reviews nothing but prose. Found live 2026-07-06: a 906KB diff's first 40K chars
- * were 11 markdown files, while the session's actual 369-line .ts changes sat un-reviewed past
- * the cutoff. Splitting on "diff --git" markers and partitioning by extension fixes this
- * regardless of alphabetical path order or diff size. */
-function sortDiffByPriority(diffText: string): string {
-  if (!diffText) return diffText
-  return prioritizedFileChunks(diffText).join("")
-}
-
-/** Same split-and-partition as sortDiffByPriority, but returns the ordered per-file chunks
- * instead of the joined string — chunkDiff() packs these into size-bounded groups without
- * ever splitting a single file's diff across two chunks. */
-function prioritizedFileChunks(diffText: string): string[] {
-  if (!diffText) return []
-  const chunks = diffText.split(/(?=^diff --git )/m).filter((c) => c.length > 0)
-  const isCode = (chunk: string) => {
-    const headerLine = chunk.split("\n", 1)[0]
-    return CODE_EXTENSIONS.some((ext) => headerLine.includes(`${ext} `) || headerLine.endsWith(ext))
-  }
-  const code = chunks.filter(isCode)
-  const rest = chunks.filter((c) => !isCode(c))
-  return [...code, ...rest]
-}
-
 /** ISC-36: named, calibration-dated cap on chunk count — not a time budget (RedTeam proved a
  * time budget makes skip behavior non-deterministic under sequential+priority-ordered
  * processing: one slow chunk starves every later chunk in that run). 12 is a first-pass
@@ -277,71 +270,6 @@ function prioritizedFileChunks(diffText: string): string[] {
  * Calibrated: 2026-08-08. */
 const MAX_CHUNKS = 12
 
-interface DiffChunk {
-  text: string
-  files: string[]
-}
-
-interface ChunkResult {
-  chunks: DiffChunk[]
-  skippedFiles: string[]
-}
-
-/** Extracts the file path from a `diff --git a/<path> b/<path>` header line. Falls back to the
- * raw header line if the pattern doesn't match (renames/binary diffs still get a usable label
- * even if it's not a clean path) so file-attribution logic downstream never gets an empty string. */
-function extractFilePath(chunk: string): string {
-  const headerLine = chunk.split("\n", 1)[0]
-  const match = headerLine.match(/^diff --git a\/(.+?) b\/.+$/)
-  return match ? match[1] : headerLine
-}
-
-/** ISC-1 through ISC-6, ISC-19, ISC-31, ISC-36: splits a diff into size-bounded chunks that
- * never cross a file boundary (reuses prioritizedFileChunks' existing split-on-"diff --git"
- * logic — no per-hunk splitting, per the RedTeam-tested rejection of that alternative).
- * Packs multiple small files into one chunk while they fit under maxChunkChars (ISC-3); a
- * single file already over maxChunkChars becomes its own oversized chunk rather than being
- * split mid-file (ISC-4). Priority ordering (code before docs) is applied to the WHOLE diff
- * BEFORE chunking (ISC-6), so once the maxChunks ceiling is hit, the excluded files are
- * whatever sorted last — lowest-priority by construction, not by accident. Excluded files are
- * returned in skippedFiles (ISC-5, ISC-19) rather than silently dropped. */
-function chunkDiff(diffText: string, maxChunkChars: number, maxChunks: number): ChunkResult {
-  const fileChunks = prioritizedFileChunks(diffText)
-  const chunks: DiffChunk[] = []
-  const skippedFiles: string[] = []
-
-  let current: DiffChunk | null = null
-  for (const fileChunk of fileChunks) {
-    const filePath = extractFilePath(fileChunk)
-
-    if (chunks.length >= maxChunks && current === null) {
-      skippedFiles.push(filePath)
-      continue
-    }
-
-    if (current === null) {
-      current = { text: fileChunk, files: [filePath] }
-      continue
-    }
-
-    if (current.text.length + fileChunk.length <= maxChunkChars) {
-      current.text += fileChunk
-      current.files.push(filePath)
-      continue
-    }
-
-    chunks.push(current)
-    if (chunks.length >= maxChunks) {
-      current = null
-      skippedFiles.push(filePath)
-      continue
-    }
-    current = { text: fileChunk, files: [filePath] }
-  }
-  if (current !== null) chunks.push(current)
-
-  return { chunks, skippedFiles }
-}
 
 /** One chunk through the review-prefilter cascade (your-inference-host ISA F4, job 2/2): the fast tier
  * first, Haiku when the local answer is unusable or the call fails, null only when both fail.
@@ -495,7 +423,7 @@ function reviewFlaggedChunk(repoPath: string, label: string, chunkText: string, 
 // formatter matches, an already-guarded index) and APIs newer than its training data
 // (Bun.YAML). The bench put each bug inside the snippet, so it never measured either failure.
 // See ISA 20260923-105803_workload-bench-gemini-38-flash, Decisions 2026-09-27.
-const FLASH_REVIEW_MODEL = "gemini-3.8-flash-medium"
+const FLASH_REVIEW_MODEL = "gemini-4-hydrogen-medium" // swapped from gemini-3.8-flash-medium 2026-11-15: workload bench 124 vs 118/130
 const FLASH_REVIEW_SYSTEM = `You are a senior code reviewer for a TypeScript/Bun codebase. Review the diff you are given for correctness bugs introduced or left in place by the change: logic errors, unhandled failure modes, wrong assumptions about the runtime environment, data loss, and security defects. Ignore style, naming, and formatting.
 
 Before you answer, triage every candidate defect privately:
@@ -857,13 +785,29 @@ async function main(): Promise<void> {
   const repoPath = requireFlagValue(args, repoIdx, "--repo")
   const label = requireFlagValue(args, labelIdx, "--label")
   const localModel = localModelIdx !== -1 ? requireFlagValue(args, localModelIdx, "--local-model") : undefined
+  // Every return path below ends the run: stamp it on exit with the final exit code (dry runs aren't runs).
+  if (!dryRun) {
+    process.on("exit", (code) => {
+      try { stampRun(RUNS_PATH, label, { at: new Date().toISOString(), exit: code, repo: repoPath }) } catch (err) {
+        console.error(`[NightlyCodeReview] ${label}: could not write run stamp: ${err}`)
+      }
+    })
+  }
 
   // --full is a one-off manual-invocation escape hatch: review the whole tracked tree against
   // the empty-tree base instead of the last-24h diff. Does not change nightly-cron behavior —
   // the 24h gate and getDiffText's incremental diff are untouched for the default path.
-  if (!full && !hadCommitsInLast24h(repoPath)) {
-    console.log(`[NightlyCodeReview] ${label}: no commits in last 24h, skipping`)
-    return
+  if (!full) {
+    const recent = recentCommits(repoPath)
+    if (!recent.ok) {
+      console.error(`[NightlyCodeReview] ${label}: CANNOT READ REPO ${repoPath}: ${recent.error}. Not reviewed; this is a config or tooling failure, not a quiet night.`)
+      process.exitCode = 1
+      return
+    }
+    if (!recent.any) {
+      console.log(`[NightlyCodeReview] ${label}: no commits in last 24h, skipping`)
+      return
+    }
   }
 
   const diffText = full ? getFullTreeDiff(repoPath) : getDiffText(repoPath)
@@ -877,8 +821,9 @@ async function main(): Promise<void> {
   // DiffChunker (ISC-1..6, ISC-19, ISC-31, ISC-36): split the whole diff into file-bounded,
   // size-bounded chunks BEFORE any model sees it. Replaces the old single-shot 40K-char hard
   // truncation — MAX_DIFF_CHARS_FOR_LOCAL_REVIEW now bounds a chunk's size, not the whole diff.
-  const { chunks, skippedFiles } = chunkDiff(diffText, MAX_DIFF_CHARS_FOR_LOCAL_REVIEW, MAX_CHUNKS)
+  const { chunks, skippedFiles, oversizedFiles } = chunkDiff(diffText, MAX_DIFF_CHARS_FOR_LOCAL_REVIEW, MAX_CHUNKS, MAX_DIFF_CHARS_FOR_SONNET_VALIDATION)
   console.log(`[NightlyCodeReview] ${label}: diff split into ${chunks.length} chunk(s) (cap ${MAX_CHUNKS})${skippedFiles.length > 0 ? `, ${skippedFiles.length} file(s) SKIPPED (chunk-count ceiling reached — lowest priority by construction): ${skippedFiles.join(", ")}` : ""}`)
+  if (oversizedFiles.length > 0) console.log(`[NightlyCodeReview] ${label}: ${oversizedFiles.length} file(s) NOT REVIEWED (single-file diff over ${MAX_DIFF_CHARS_FOR_SONNET_VALIDATION} chars, generated data in every case seen): ${oversizedFiles.join(", ")}`)
 
   if (chunks.length === 0) {
     console.log(`[NightlyCodeReview] ${label}: diff produced zero chunks (empty diff after noise exclusion), skipping`)

@@ -58,11 +58,11 @@ THINKING_OVERHEAD_RESERVE = 3000
 PRO_THINKING_OVERHEAD_RESERVE = 6000  # Pro thinks harder than Flash family (spot check: 767 tok on a short prompt)
 
 def call_gemini(model, prompt, max_tokens, tools=None):
-    url = f"{BASE}/{model}:generateContent?key={API_KEY}"
+    url = f"{BASE}/{model}:generateContent"
     if model in ALWAYS_THINKS_MODELS:
         reserve = PRO_THINKING_OVERHEAD_RESERVE if model == "gemini-3.1-pro-preview" else THINKING_OVERHEAD_RESERVE
-        gen_config = {"maxOutputTokens": max_tokens + reserve, "temperature": 0.1,
-                      "thinkingConfig": {"thinkingBudget": 1}}
+        gen_config = {"maxOutputTokens": max_tokens + reserve, # 2026-10-06 AI Studio notice: thinkingBudget + temperature rejected on upcoming models.
+                      "thinkingConfig": {"thinkingLevel": "low" if "-pro" in model else "minimal"}}
     else:
         gen_config = {"maxOutputTokens": max_tokens, "temperature": 0.1}
         if model not in NO_ZERO_BUDGET_MODELS:
@@ -77,7 +77,7 @@ def call_gemini(model, prompt, max_tokens, tools=None):
     backoff = 5
     for attempt in range(5):
         try:
-            req = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+            req = urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json", "x-goog-api-key": API_KEY})
             with urllib.request.urlopen(req, timeout=60) as resp:
                 result = json.load(resp)
                 elapsed = time.time() - t0

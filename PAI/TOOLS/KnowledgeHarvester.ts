@@ -454,7 +454,7 @@ ${candidate.content}
   return targetPath;
 }
 
-function synthesizeCandidate(candidate: HarvestCandidate, backend: string): string {
+function synthesizeCandidate(candidate: HarvestCandidate, backend: string, model: string | undefined): string {
   const systemPrompt = "You are a knowledge synthesis assistant. Given raw source material, extract the key insights, principles, decisions, and facts. Write a concise, well-structured knowledge note body in markdown. Output only the note body — no YAML frontmatter, no --- delimiters, no code fence wrapping the entire response.";
   const userPrompt = `Source material:\n\n${candidate.content}\n\nWrite a structured knowledge note for: ${candidate.title}`;
 
@@ -464,7 +464,8 @@ function synthesizeCandidate(candidate: HarvestCandidate, backend: string): stri
       [
         `${HOME}/.claude/PAI/TOOLS/Inference.ts`,
         "--backend", backend,
-        "standard",
+        ...(model ? ["--model", model] : []),
+        "--level", "standard",
         systemPrompt,
         userPrompt,
       ],
@@ -480,8 +481,8 @@ function synthesizeCandidate(candidate: HarvestCandidate, backend: string): stri
       return candidate.content;
     }
 
-    // Strip accidental frontmatter if model included it
-    const text = result.stdout.trim().replace(/^---[\s\S]*?---\n*/, "").trim();
+    // Strip accidental frontmatter, and the model's own H1 (writeNote already adds one)
+    const text = result.stdout.trim().replace(/^---[\s\S]*?---\n*/, "").replace(/^# [^\n]*\n+/, "").trim();
     return text || candidate.content;
   } catch {
     return candidate.content;
@@ -840,7 +841,7 @@ function expireStaleSeedlings(): string[] {
 // Commands
 // ============================================================================
 
-function cmdHarvest(sourceFilter: string | null, dryRun: boolean, maxNotes: number = MAX_NOTES_PER_HARVEST_DEFAULT, backend?: string): void {
+function cmdHarvest(sourceFilter: string | null, dryRun: boolean, maxNotes: number, backend: string | undefined, model: string | undefined): void {
   const state = loadHarvestState();
   let allCandidates: HarvestCandidate[] = [];
 
@@ -904,7 +905,7 @@ function cmdHarvest(sourceFilter: string | null, dryRun: boolean, maxNotes: numb
       console.log();
     } else {
       if (backend && backend.length > 0) {
-        candidate.content = synthesizeCandidate(candidate, backend);
+        candidate.content = synthesizeCandidate(candidate, backend, model);
       }
       const writtenPath = writeNote(candidate);
       state.harvestedPaths.push(candidate.sourcePath);
@@ -1109,6 +1110,7 @@ const { values, positionals } = parseArgs({
     backfill: { type: "boolean" },
     limit: { type: "string", short: "n" },
     backend: { type: "string", short: "b" },
+    model: { type: "string", short: "m" },
     url: { type: "string", short: "u" },
     help: { type: "boolean", short: "h" },
   },
@@ -1127,6 +1129,8 @@ Commands:
   harvest --source X   Harvest from: memory, work, reflections, research
   harvest --dry-run    Preview without writing
   harvest --backend X  Synthesize notes via inference backend (e.g. antigravity)
+  harvest --model M    Model id for that backend (antigravity: gemini-4-hydrogen-medium, the
+                       workload-bench pick; Hydrogen beat Flash 124 vs 118/130, 2026-11-15)
   harvest --url <url>  Fetch URL via agy and write as knowledge note
   status               Archive health dashboard
   index                Regenerate all MOC dashboards
@@ -1152,7 +1156,7 @@ switch (command) {
     const limit = values.backfill ? MAX_NOTES_BACKFILL :
                   values.limit ? parseInt(values.limit as string) :
                   MAX_NOTES_PER_HARVEST_DEFAULT;
-    cmdHarvest(values.source as string | null ?? null, !!values["dry-run"], limit, values.backend as string | undefined);
+    cmdHarvest(values.source as string | null ?? null, !!values["dry-run"], limit, values.backend as string | undefined, values.model as string | undefined);
     break;
   }
   case "status":

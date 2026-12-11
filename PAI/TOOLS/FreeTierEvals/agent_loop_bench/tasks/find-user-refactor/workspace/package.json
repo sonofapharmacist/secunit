@@ -1,0 +1,1 @@
+{ "name": "accounts", "type": "module", "scripts": { "test": "bun test" } }

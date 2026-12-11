@@ -61,5 +61,6 @@ export const classifierContract: JobContract<{ systemPrompt: string; userPrompt:
   verify: verifyClassifier,
   // 60 s matches OLLAMA_DEFAULT_TIMEOUT_MS (the old local path); 20 s matches LEVEL_CONFIG.fast.
   local: { model: 'qwen3_next_80b_a3b', timeoutMs: 60_000 },
-  cloud: { level: 'fast', timeoutMs: 20_000 },
+  // Pinned: the bare `haiku` alias moved with the 2026-10-09 CLI update; the fallback stays on a known model.
+  cloud: { level: 'fast', timeoutMs: 20_000, claudeModel: 'claude-haiku-4-5' },
 };

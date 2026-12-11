@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
-  type Alert, buildChannels, detectDesktop, dispatch, expandEnv, formatForNtfy,
+  type Alert, buildChannels, detectDesktop, dispatch, expandEnv, formatForNtfy, notifySendArgs,
   normalizeServer, ntfyChannel, parseSeverity, severityReaches,
 } from "./NotifyChannels"
 
@@ -109,5 +109,13 @@ describe("assembly", () => {
     expect(normalizeServer(undefined)).toBe("https://ntfy.sh")
     expect(normalizeServer("http://ntfy.example.net:2586/")).toBe("http://ntfy.example.net:2586")
     expect(expandEnv("${A}-x", { A: "a" })).toBe("a-x")
+  })
+})
+
+describe("notify-send args (finding 60717171)", () => {
+  test("title and message come after --, so text starting with '-' is not a flag", () => {
+    const args = notifySendArgs("P2", "-x looks like a flag", "--also this")
+    expect(args.slice(-3)).toEqual(["--", "-x looks like a flag", "--also this"])
+    expect(notifySendArgs("P0", "t", "m").slice(0, 2)).toEqual(["-u", "critical"])
   })
 })

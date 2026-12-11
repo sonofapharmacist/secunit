@@ -1,4 +1,7 @@
 #!/usr/bin/env bun
+// DORMANT (mothballed 2026-10-28): not wired to anything. No caller, no policies.yaml, and the GCP backend
+// does not match the live passage store. It is NOT an active control. Known fail-open defects remain.
+// Revival plan: PAI/MEMORY/WORK/20261014-arthur-revamp-or-remove/ISA.md
 // Arthur — Credential Custodian
 // Thin, deterministic TypeScript client + policy engine for PAI credential access.
 // Backed by GCP Secret Manager. Persona and voice live in PAI/USER/DA/arthur/.

@@ -33,7 +33,7 @@ const VALID_PHASES = new Set([
   "complete", "abandoned", "superseded", "paused",                    // terminal / held
 ]);
 
-interface Issue { file: string; msg: string; note?: boolean }
+export interface Issue { file: string; msg: string; note?: boolean }
 
 function frontmatter(content: string): { body: string | null; lines: string[] } {
   if (!content.startsWith("---")) return { body: null, lines: [] };
@@ -43,16 +43,33 @@ function frontmatter(content: string): { body: string | null; lines: string[] } 
   return { body, lines: body.split("\n") };
 }
 
+// Drop a trailing YAML comment (a `#` preceded by whitespace) from a value.
+// A quoted value keeps everything up to and including its closing quote when
+// that quote is followed by whitespace and `#`; otherwise the bare `\s+#.*$`
+// strip applies. `build#x` has no whitespace before `#`, so it is not a comment.
+function stripComment(v: string): string {
+  const q = v[0];
+  if (q === '"' || q === "'") {
+    const close = v.indexOf(q, 1);
+    if (close !== -1 && /^\s+#/.test(v.slice(close + 1))) return v.slice(0, close + 1);
+  }
+  return v.replace(/\s+#.*$/, "");
+}
+
 function keyValues(lines: string[], key: string): string[] {
   const re = new RegExp(`^${key}:\\s*(.*)$`);
-  return lines.map((l) => l.match(re)).filter(Boolean).map((m) => m![1].trim());
+  return lines.map((l) => l.match(re)).filter(Boolean).map((m) => stripComment(m![1].trim()));
 }
 
 function lintOne(file: string): Issue[] {
-  const issues: Issue[] = [];
   let content: string;
   try { content = readFileSync(file, "utf8"); }
   catch (e) { return [{ file, msg: `unreadable: ${e}` }]; }
+  return lintContent(file, content);
+}
+
+export function lintContent(file: string, content: string): Issue[] {
+  const issues: Issue[] = [];
 
   // A file that never declares frontmatter is a legacy/ad-hoc ISA format, not a
   // corruption — note it (untracked by phase sweeps) but don't fail on it. A file
@@ -90,21 +107,23 @@ function discover(): string[] {
     .filter((f) => existsSync(f));
 }
 
-const args = process.argv.slice(2);
-const quiet = args.includes("--quiet");
-const files = args.filter((a) => !a.startsWith("--"));
-const targets = files.length ? files : discover();
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const quiet = args.includes("--quiet");
+  const files = args.filter((a) => !a.startsWith("--"));
+  const targets = files.length ? files : discover();
 
-const all = targets.flatMap(lintOne);
-const fails = all.filter((i) => !i.note);
-const notes = all.filter((i) => i.note);
-if (!quiet) {
-  for (const i of fails) console.log(`FAIL ${i.file.replace(PAI_DIR + "/", "")}\n     ${i.msg}`);
-  for (const i of notes) console.log(`note ${i.file.replace(PAI_DIR + "/", "")} — ${i.msg}`);
-  console.log(
-    fails.length === 0
-      ? `\nIsaLint: ${targets.length} ISA(s), 0 failures${notes.length ? `, ${notes.length} note(s)` : ""}.`
-      : `\nIsaLint: ${fails.length} failure(s), ${notes.length} note(s) across ${targets.length} ISA(s).`
-  );
+  const all = targets.flatMap(lintOne);
+  const fails = all.filter((i) => !i.note);
+  const notes = all.filter((i) => i.note);
+  if (!quiet) {
+    for (const i of fails) console.log(`FAIL ${i.file.replace(PAI_DIR + "/", "")}\n     ${i.msg}`);
+    for (const i of notes) console.log(`note ${i.file.replace(PAI_DIR + "/", "")} — ${i.msg}`);
+    console.log(
+      fails.length === 0
+        ? `\nIsaLint: ${targets.length} ISA(s), 0 failures${notes.length ? `, ${notes.length} note(s)` : ""}.`
+        : `\nIsaLint: ${fails.length} failure(s), ${notes.length} note(s) across ${targets.length} ISA(s).`
+    );
+  }
+  process.exit(fails.length === 0 ? 0 : 1);
 }
-process.exit(fails.length === 0 ? 0 : 1);

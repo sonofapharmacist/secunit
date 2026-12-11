@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { selectOld, targets, within, type Target } from './DiskPrune'
+import { liveSessionIds, selectOld, targets, within, type Target } from './DiskPrune'
 
 const dir = mkdtempSync(join(tmpdir(), 'diskprune-test-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -61,5 +61,29 @@ describe('allowlist', () => {
         expect(t.root === d || within(t.root, d) || within(d, t.root)).toBe(false)
       }
     }
+  })
+})
+
+describe('session-canaries', () => {
+  const home = join(dir, 'home')
+  const pai = join(home, '.claude', 'PAI')
+  const obs = join(pai, 'MEMORY', 'OBSERVABILITY')
+  const proj = join(home, '.claude', 'projects', '-home-x')
+  mkdirSync(obs, { recursive: true }); mkdirSync(proj, { recursive: true })
+  touch(join(obs, 'session-canary-dead.json'), 30)
+  touch(join(obs, 'session-canary-fresh.json'), 2)
+  // Started 30 days ago, transcript still being written: the canary must survive.
+  touch(join(obs, 'session-canary-longrun.json'), 30); touch(join(proj, 'longrun.jsonl'), 0)
+  touch(join(proj, 'dead.jsonl'), 30)
+  // Other observability logs share the dir and are never matched.
+  touch(join(obs, 'tool-activity.jsonl'), 90); touch(join(obs, 'security-events.jsonl'), 90)
+
+  test('prunes only old canaries whose session has gone quiet', () => {
+    const t = targets(home, pai).find((x) => x.name === 'session-canaries')!
+    expect(t.root).toBe(obs)
+    expect(selectOld(t, now).map((c) => c.path)).toEqual([join(obs, 'session-canary-dead.json')])
+  })
+  test('liveSessionIds reads transcript mtimes', () => {
+    expect([...liveSessionIds(join(home, '.claude', 'projects'), 7, now)]).toEqual(['longrun'])
   })
 })

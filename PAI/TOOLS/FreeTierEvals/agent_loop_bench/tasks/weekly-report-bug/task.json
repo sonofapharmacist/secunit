@@ -1,0 +1,4 @@
+{
+  "prompt": "Read ISSUE.md and fix the bug(s) it describes in this TypeScript project. Find the root causes in src/ rather than special-casing dates. Add regression tests covering each symptom in the issue, and run `bun test`.",
+  "hidden_tests": 9
+}

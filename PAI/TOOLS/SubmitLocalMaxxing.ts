@@ -19,6 +19,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
+import { getSecret } from './lib/secrets'
 
 const ROUTING_YAML = join(homedir(), '.claude/PAI/USER/Config/inference-routing.yaml')
 const API_URL = 'https://localmaxxing.com/api/benchmarks'
@@ -179,10 +180,8 @@ async function submit(payload: object, dryRun: boolean): Promise<{ id: string; s
     console.log('  [dry-run]', JSON.stringify(payload))
     return { id: 'dry-run', status: 'DRY_RUN' }
   }
-  const envText = readFileSync(join(homedir(), '.claude/.env'), 'utf-8')
-  const keyMatch = envText.match(/LOCALMAXXING_API_KEY=(\S+)/)
-  if (!keyMatch) throw new Error('LOCALMAXXING_API_KEY not found in ~/.claude/.env')
-  const apiKey = keyMatch[1]
+  const apiKey = getSecret('LOCALMAXXING_API_KEY', 'api/localmaxxing')
+  if (!apiKey) throw new Error('LOCALMAXXING_API_KEY not set and not in passage (api/localmaxxing)')
 
   const res = await fetch(API_URL, {
     method: 'POST',

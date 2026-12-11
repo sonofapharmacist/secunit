@@ -24,7 +24,8 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 
-const PAI_DIR = process.env.PAI_DIR || join(process.env.HOME!, '.claude');
+// PAI_DIR is the PAI root (~/.claude/PAI), where MEMORY/ lives; settings.json sets it the same way.
+const PAI_DIR = process.env.PAI_DIR || join(process.env.HOME!, '.claude', 'PAI');
 const OPINIONS_FILE = join(PAI_DIR, 'PAI/USER/OPINIONS.md');
 const RELATIONSHIP_LOG = join(PAI_DIR, 'MEMORY/RELATIONSHIP');
 

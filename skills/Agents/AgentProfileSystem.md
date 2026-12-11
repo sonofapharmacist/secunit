@@ -45,7 +45,6 @@ This system DOES:
 ├── EngineerContext.md       # Implementation specialist context
 ├── DesignerContext.md       # UX/UI specialist context
 ├── ArtistContext.md         # Visual content creator context
-├── QATesterContext.md       # Quality assurance specialist context
 └── Tools/
     └── LoadAgentContext.ts  # Simple loader utility
 ```
@@ -158,7 +157,6 @@ That's it. Simple. No elaborate profile system. Just a reading list.
 | **Engineer** | EngineerContext.md | Implementation specialist with TDD focus |
 | **Designer** | DesignerContext.md | UX/UI design specialist |
 | **Artist** | ArtistContext.md | Visual content creator for UL |
-| **QATester** | QATesterContext.md | Quality assurance validation (Gate 4) |
 
 ---
 

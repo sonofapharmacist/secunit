@@ -32,7 +32,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { createHash } from "crypto";
 import { join } from "path";
 import { spawnSync } from "child_process";
-import { loadUseCases, grade, type Case, type UseCase } from "./workload_bench";
+import { loadUseCases, grade, notifyPulse, type Case, type UseCase } from "./workload_bench";
 import { localInferenceOrigin } from "./local_host";
 import {
   DEFAULT_VARIANT, PAIRED_RULE, acceptVariantPaired, buildRequestBody, judgeIsIndependent, validateVariant, variantHash,
@@ -179,6 +179,9 @@ async function main() {
   const confirmId = arg("--confirm");
   if (confirmId) { await confirm({ uc, split, confirmId, variants, alias, port, reps, concurrency, outDir, refKey }); return; }
   if (split.train.length === 0) throw new Error(`${ucName} has no train cases: it is a confirmation set; use --confirm`);
+  // Fail before training, not after: with no challenger the held-out step read best.v of
+  // undefined only once the whole train phase had run against the model (e9ff0851).
+  if (variants.length < 2) throw new Error(`${variantsPath} has no challenger variant (only the control ${DEFAULT_VARIANT.id})`);
   const byId = new Map(uc.cases.map((c) => [c.id, c]));
   const train = split.train.map((id) => byId.get(id)!), heldout = split.heldout.map((id) => byId.get(id)!);
   mkdirSync(outDir, { recursive: true });
@@ -215,7 +218,10 @@ async function main() {
   console.log(`  held-out control  [${control.repRates.map((x) => x.toFixed(2)).join(" ")}]  ~${control.meanOutTok} tok  p50 ${control.p50ms} ms`);
   console.log(`  held-out ${best.v.id} [${cand.repRates.map((x) => x.toFixed(2)).join(" ")}]  ~${cand.meanOutTok} tok  p50 ${cand.p50ms} ms`);
   console.log(`  ${verdict.accept ? "ACCEPT" : "reject"}: ${verdict.reason}${isc14.accept ? "; also clears ISC-14 (+0.10)" : ""}`);
-  if (verdict.accept) appendFileSync(join(outDir, "proposals.jsonl"), JSON.stringify({ ...result, variant: best.v }) + "\n");
+  if (verdict.accept) {
+    appendFileSync(join(outDir, "proposals.jsonl"), JSON.stringify({ ...result, variant: best.v }) + "\n");
+    await notifyPulse("P1", "Harness climb proposal to review", `${ucName} on ${alias}: ${best.v.id} ACCEPT (${verdict.reason}). Proposal in proposals.jsonl.`, "harness-climb");
+  }
 
   if (refKey) {
     const ref = MODELS[refKey];

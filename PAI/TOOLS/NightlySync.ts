@@ -1,0 +1,163 @@
+#!/usr/bin/env bun
+/**
+ * NightlySync.ts — commit ~/.claude, rebase onto Forgejo, push. Alert when it can't.
+ *
+ * Replaces the cron chain `git add -A && git commit && git push`, which never
+ * pulled: whenever another machine had pushed first, the push was rejected,
+ * logged to cron.log, and the commit sat unpushed until someone noticed
+ * (48 rejections by 2026-10-06). Now the job rebases first, retries one push
+ * race, and posts a P1 to Pulse /notify on any failure instead of only logging.
+ * Conflicts confined to generated Knowledge MOCs (_index.md) are resolved by
+ * rebuilding them; anything else still aborts and alerts.
+ *
+ * The broad add is deliberate (GP's call: this repo is a config backup, so
+ * everything is committed) minus the paths that only change by hand review.
+ * Per-machine runtime state is kept out by .gitignore, not here.
+ *
+ * Usage:
+ *   bun NightlySync.ts              # commit, rebase, push; notify on failure
+ *   bun NightlySync.ts --no-notify  # same, failures go to stdout only
+ *
+ * Env: PAI_SYNC_ROOT (default ~/.claude), PAI_NOTIFY_URL (default Pulse /notify).
+ */
+import { existsSync } from 'fs'
+import { homedir, hostname } from 'os'
+import { join } from 'path'
+import { spawnSync } from 'child_process'
+
+const ROOT = process.env.PAI_SYNC_ROOT ?? join(homedir(), '.claude')
+const NOTIFY_URL = process.env.PAI_NOTIFY_URL ?? 'http://localhost:31337/notify'
+const REMOTE = 'origin'
+const BRANCH = 'main'
+// Committed only after a deliberate review, never by the nightly job.
+const EXCLUDE = [':!settings.json', ':!hooks/security', ':!hooks/*.hook.ts', ':!PAI/USER/SECURITY']
+
+interface GitResult { ok: boolean; out: string }
+
+function git(...args: string[]): GitResult {
+  const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf-8', stdio: 'pipe', timeout: 300_000 })
+  return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim() }
+}
+
+function midOperation(): string | null {
+  const gitDir = join(ROOT, '.git')
+  for (const [marker, what] of [['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick']]) {
+    if (existsSync(join(gitDir, marker))) return what
+  }
+  return null
+}
+
+// Knowledge MOC dashboards, rebuilt from the notes on disk by `KnowledgeHarvester.ts index`.
+// Both machines regenerate them, so they conflict whenever both harvest on the same day
+// (2026-12-06). Their content is derived, so either side will do as long as we rebuild afterwards.
+const GENERATED = /^PAI\/MEMORY\/KNOWLEDGE\/(?:(?:People|Companies|Ideas|Research)\/)?_index\.md$/
+const MAX_AUTO_STEPS = 50
+
+function conflictedPaths(): string[] {
+  return git('diff', '--name-only', '--diff-filter=U').out.split('\n').filter(Boolean)
+}
+
+/** Rebuilds the MOCs and commits them if they changed. Returns an error string or null. */
+function regenerateIndexes(): string | null {
+  const r = spawnSync(process.execPath, [join(ROOT, 'PAI/TOOLS/KnowledgeHarvester.ts'), 'index'], {
+    cwd: ROOT, encoding: 'utf-8', stdio: 'pipe', timeout: 300_000,
+    env: { ...process.env, PAI_DIR: join(ROOT, 'PAI') },
+  })
+  if (r.status !== 0) return `index rebuild failed: ${`${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(-300)}`
+  const add = git('add', '--', 'PAI/MEMORY/KNOWLEDGE/_index.md', 'PAI/MEMORY/KNOWLEDGE/*/_index.md')
+  if (!add.ok) return `git add of rebuilt indexes failed: ${add.out.slice(-300)}`
+  if (git('diff', '--cached', '--quiet').ok) return null
+  const commit = git('commit', '-q', '-m', `chore: rebuild Knowledge MOCs after sync conflict on ${hostname()}`)
+  return commit.ok ? null : `commit of rebuilt indexes failed: ${commit.out.slice(-300)}`
+}
+
+/**
+ * Rebases onto the remote branch. Conflicts confined to generated MOCs are resolved by
+ * taking either side and rebuilding afterwards; any other conflict aborts and returns
+ * the conflicted paths.
+ */
+function rebaseOntoRemote(): { ok: true } | { ok: false; reason: string } {
+  const fetch = git('fetch', REMOTE, BRANCH)
+  if (!fetch.ok) return { ok: false, reason: `fetch failed: ${fetch.out.slice(-300)}` }
+  let step = git('rebase', '--autostash', `${REMOTE}/${BRANCH}`)
+  let autoResolved = false
+
+  for (let i = 0; !step.ok && i < MAX_AUTO_STEPS; i++) {
+    const conflicted = conflictedPaths()
+    if (!conflicted.length || !conflicted.every(p => GENERATED.test(p))) break
+    const take = git('checkout', '--ours', '--', ...conflicted)
+    const add = take.ok && git('add', '--', ...conflicted)
+    if (!take.ok || !add || !add.ok) break
+    autoResolved = true
+    // If taking upstream's copy empties the commit, there's nothing left to replay: skip it.
+    step = git('diff', '--cached', '--quiet').ok
+      ? git('rebase', '--skip')
+      : git('-c', 'core.editor=true', 'rebase', '--continue')
+  }
+
+  if (!step.ok) {
+    const conflicted = conflictedPaths()
+    const abort = git('rebase', '--abort')
+    const files = conflicted.length ? conflicted.slice(0, 8).join(', ') : step.out.slice(-300)
+    return { ok: false, reason: `rebase conflict${abort.ok ? '' : ' (abort FAILED, repo mid-rebase)'}: ${files}` }
+  }
+  if (autoResolved) {
+    console.log('auto-resolved generated Knowledge index conflicts; rebuilding')
+    const err = regenerateIndexes()
+    if (err) return { ok: false, reason: err }
+  }
+  return { ok: true }
+}
+
+export async function sync(): Promise<string | null> {
+  if (!existsSync(join(ROOT, '.git'))) return `${ROOT} is not a git repo`
+  const busy = midOperation()
+  if (busy) return `a ${busy} is in progress in ${ROOT}; left untouched`
+
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD').out
+  if (branch !== BRANCH) return `on branch '${branch}', expected '${BRANCH}'`
+
+  const add = git('add', '-A', '--', '.', ...EXCLUDE)
+  if (!add.ok) return `git add failed: ${add.out.slice(-300)}`
+  if (!git('diff', '--cached', '--quiet').ok) {
+    const commit = git('commit', '-q', '-m', `chore: nightly auto-commit of ~/.claude from ${hostname()} (git add -A; contents vary)`)
+    if (!commit.ok) return `commit failed: ${commit.out.slice(-300)}`
+    console.log(`committed ${git('rev-parse', '--short', 'HEAD').out}`)
+  }
+
+  // Two attempts: the other machine can push between our rebase and our push.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const rebased = rebaseOntoRemote()
+    if (!rebased.ok) return rebased.reason
+    if (git('rev-list', '--count', `${REMOTE}/${BRANCH}..HEAD`).out === '0') {
+      console.log('up to date with remote; nothing to push')
+      return null
+    }
+    const push = git('push', REMOTE, BRANCH)
+    if (push.ok) { console.log(`pushed to ${REMOTE}/${BRANCH}`); return null }
+    if (attempt === 2) return `push rejected twice: ${push.out.slice(-300)}`
+  }
+  return null
+}
+
+async function notify(reason: string): Promise<void> {
+  try {
+    const res = await fetch(NOTIFY_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: `NightlySync failed on ${hostname()}`, message: reason.slice(0, 600), severity: 'P1' }),
+      signal: AbortSignal.timeout(5000),
+    })
+    console.log(res.ok ? `Pulse notified (HTTP ${res.status})` : `Pulse notify failed: HTTP ${res.status}`)
+  } catch (e) { console.log(`Pulse notify failed: ${e}`) }
+}
+
+async function main(): Promise<number> {
+  console.log(`[${new Date().toISOString()}] NightlySync ${ROOT}`)
+  const failure = await sync()
+  if (!failure) return 0
+  console.log(`FAILED: ${failure}`)
+  if (!process.argv.includes('--no-notify')) await notify(failure)
+  return 1
+}
+
+if (import.meta.main) process.exit(await main())

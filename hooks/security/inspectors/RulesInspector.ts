@@ -5,6 +5,13 @@
  * Priority 50: runs last (most expensive — requires LLM call per unique invocation).
  * Only activates if SECURITY_RULES.md exists and contains content.
  * Session-level caching ensures repeated identical calls skip the LLM.
+ *
+ * DORMANT BY DESIGN (GP, 2026-10-11): no SECURITY_RULES.md exists, so every call
+ * returns ALLOW without inference (tested, ISC-13 of the 2026-05-29 secunit QA ISA).
+ * Not a bypass: the other inspectors carry enforcement. Before creating the rules
+ * file, set `localFirst: false` and raise `timeout` (~10 s). `level: 'fast'` runs on
+ * local KAT first (2-7 s observed), so with the 3 s budget most tool calls would fail
+ * closed to an approval prompt (your-inference-host-realm-of-the-possible ISA, 2026-09-30 note).
  */
 import type { Inspector, InspectionContext, InspectionResult } from '../types.ts';
 import { ALLOW, deny, requireApproval } from '../types.ts';
@@ -79,12 +86,15 @@ class RulesInspector implements Inspector {
     const cached = this.resultCache.get(key);
     if (cached) return cached;
 
-    // Build prompt and call haiku
+    // Build prompt and call Haiku 4.5
     try {
       const result = await inference({
         systemPrompt: SYSTEM_PROMPT,
         userPrompt: `<tool_call>\nTool: ${ctx.toolName}\nInput: ${toolInput}\n</tool_call>\n\n<security_rules>\n${rules}\n</security_rules>`,
         level: 'fast',
+        // Pinned: the bare `haiku` alias moved with the 2026-10-09 CLI update. A
+        // security gate's model changes on purpose, never via an alias.
+        claudeModel: 'claude-haiku-4-5',
         expectJson: true,
         timeout: 3000,
       });

@@ -795,6 +795,10 @@ All hooks receive JSON data on stdin:
 
 ## Common Patterns
 
+### 0. Sentinel files for process gates
+
+To require that a multi-step process is finished before a phase transition, have the model write a sentinel JSON file (the `.observe-gate.json` pattern) as an explicit commitment. A PreToolUse hook reads the file synchronously, so there is no log parsing and no session-ID matching. Writing the sentinel is the acknowledgment. (Moved from global CLAUDE.md, 2026-12-10.)
+
 ### 1. Desktop Notifications
 
 **Pattern:** Extract completion message → POST to the Pulse notify endpoint

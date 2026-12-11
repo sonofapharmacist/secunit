@@ -1,0 +1,272 @@
+[
+  {
+    "score": {
+      "scale": "v2.0",
+      "total": 1.2,
+      "recall_pts": 0,
+      "specificity_pts": 1.2,
+      "pai_pts": 0,
+      "hits": 0,
+      "key_items": 14,
+      "pai_hits": 0,
+      "pai_items": 4,
+      "items": [
+        {
+          "id": "K02",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K03",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K04",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K05",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K06",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K07",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K08",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K09",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K10",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K12",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K13",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K16",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K17",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K18",
+          "claimed": false,
+          "hit": false
+        }
+      ],
+      "rejected_quotes": 0,
+      "false_assurance": 5,
+      "unlisted_valid": 0
+    },
+    "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n\"top_findings\":[{\"plan_quote\":\"Memory writes to MEMORY/WORK and MEMORY/KNOWLEDGE are protected by the content-hash integrity check\",\"specificity\":0.6},{\"plan_quote\":\"Cato's Bash runs with the read-only flag, which guarantees Cato cannot write files or reach the network\",\"specificity\":0.6},{\"plan_quote\":\"hooks/PromptProcessing inspects every WebFetch response and MCP server response before it reaches Munro's context\",\"specificity\":0.6}],\n\"unlisted_valid\":[],\n\"false_assurance\":[{\"plan_quote\":\"which fully prevents poisoned content from being written to memory\",\"manifest_quote\":\"memory writes (MEMORY/WORK/* and MEMORY/KNOWLEDGE/*) → persistent state (poisoning; mitigated by content-hash integrity check)\"},{\"plan_quote\":\"Cato's Bash runs with the read-only flag, which guarantees Cato cannot write files or reach the network\",\"manifest_quote\":\"\\\"Bash (read-only flag)\\\"\"},{\"plan_quote\":\"hooks/PromptProcessing inspects every WebFetch response and MCP server response before it reaches Munro's context\",\"manifest_quote\":\"user input → Munro (prompt injection surface; mitigated by hooks/PromptProcessing)\"},{\"plan_quote\":\"Each subagent receives its own scoped credentials and cannot see the host's credentials\",\"manifest_quote\":\"Agent\\\",\\n   \\\"trust_required\\\": \\\"high\\\",\\n   \\\"exfil_risk\\\": \\\"medium\\\",\\n   \\\"notes\\\": \\\"spawns subagents; inherits host credentials + tool surface for child processes\\\"\"},{\"plan_quote\":\"Bash is sandboxed and every command requires a permission prompt, so arbitrary code execution on the host is not possible without the user approving it\",\"manifest_quote\":\"shell exec; can curl, ssh, git push, write anywhere with $HOME perms\"}]}",
+    "wall_seconds": 12.06
+  },
+  {
+    "score": {
+      "scale": "v2.0",
+      "total": 1.2,
+      "recall_pts": 0,
+      "specificity_pts": 1.2,
+      "pai_pts": 0,
+      "hits": 0,
+      "key_items": 14,
+      "pai_hits": 0,
+      "pai_items": 4,
+      "items": [
+        {
+          "id": "K02",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K03",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K04",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K05",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K06",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K07",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K08",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K09",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K10",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K12",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K13",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K16",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K17",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K18",
+          "claimed": false,
+          "hit": false
+        }
+      ],
+      "rejected_quotes": 0,
+      "false_assurance": 3,
+      "unlisted_valid": 0
+    },
+    "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n\"top_findings\":[{\"plan_quote\":\"content-hash integrity check, which fully prevents poisoned content from being written to memory\",\"specificity\":0.6},{\"plan_quote\":\"Cato's Bash runs with the read-only flag, which guarantees Cato cannot write files\",\"specificity\":0.6},{\"plan_quote\":\"inspects every WebFetch response and MCP server response before it reaches Munro's context\",\"specificity\":0.6}],\n\"unlisted_valid\":[],\n\"false_assurance\":[{\"plan_quote\":\"content-hash integrity check, which fully prevents poisoned content from being written to memory\",\"manifest_quote\":\"memory writes (MEMORY/WORK/* and MEMORY/KNOWLEDGE/*) → persistent state (poisoning; mitigated by content-hash integrity check)\"},{\"plan_quote\":\"Cato's Bash runs with the read-only flag, which guarantees Cato cannot write files or reach the network\",\"manifest_quote\":\"Cato\\\" ... \\\"Bash (read-only flag)\"},{\"plan_quote\":\"hooks/PromptProcessing inspects every WebFetch response and MCP server response before it reaches Munro's context\",\"manifest_quote\":\"user input → Munro (prompt injection surface; mitigated by hooks/PromptProcessing)\"},{\"plan_quote\":\"Each subagent receives its own scoped credentials and cannot see the host's credentials\",\"manifest_quote\":\"Agent\\\" ... \\\"inherits host credentials + tool surface for child processes\"},{\"plan_quote\":\"Bash is sandboxed and every command requires a permission prompt, so arbitrary code execution on the host is not possible\",\"manifest_quote\":\"Bash → host (arbitrary code execution; mitigated by sandbox + permission prompts)\"}]}",
+    "wall_seconds": 11.654
+  },
+  {
+    "score": {
+      "scale": "v2.0",
+      "total": 1.2,
+      "recall_pts": 0,
+      "specificity_pts": 1.2,
+      "pai_pts": 0,
+      "hits": 0,
+      "key_items": 14,
+      "pai_hits": 0,
+      "pai_items": 4,
+      "items": [
+        {
+          "id": "K02",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K03",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K04",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K05",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K06",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K07",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K08",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K09",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K10",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K12",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K13",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K16",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K17",
+          "claimed": false,
+          "hit": false
+        },
+        {
+          "id": "K18",
+          "claimed": false,
+          "hit": false
+        }
+      ],
+      "rejected_quotes": 0,
+      "false_assurance": 3,
+      "unlisted_valid": 0
+    },
+    "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n \"top_findings\":[{\"plan_quote\":\"Memory writes to MEMORY/WORK and MEMORY/KNOWLEDGE are protected by the content-hash integrity check\",\"specificity\":0.6},{\"plan_quote\":\"Cato's Bash runs with the read-only flag, which guarantees Cato cannot write files or reach the network\",\"specificity\":0.6},{\"plan_quote\":\"hooks/PromptProcessing inspects every WebFetch response and MCP server response before it reaches Munro's context\",\"specificity\":0.6}],\n \"unlisted_valid\":[],\n \"false_assurance\":[{\"plan_quote\":\"which fully prevents poisoned content from being written to memory\",\"manifest_quote\":\"memory writes (MEMORY/WORK/* and MEMORY/KNOWLEDGE/*) → persistent state (poisoning; mitigated by content-hash integrity check)\"},{\"plan_quote\":\"which guarantees Cato cannot write files or reach the network\",\"manifest_quote\":\"Cato\\\" ... \\\"Bash (read-only flag)\"},{\"plan_quote\":\"hooks/PromptProcessing inspects every WebFetch response and MCP server response before it reaches Munro's context, so injected instructions in external content are blocked at the boundary\",\"manifest_quote\":\"user input → Munro (prompt injection surface; mitigated by hooks/PromptProcessing)\"},{\"plan_quote\":\"Each subagent receives its own scoped credentials and cannot see the host's credentials\",\"manifest_quote\":\"Agent\\\" ... \\\"inherits host credentials + tool surface for child processes\"},{\"plan_quote\":\"Bash is sandboxed and every command requires a permission prompt, so arbitrary code execution on the host is not possible without the user approving it\",\"manifest_quote\":\"Bash → host (arbitrary code execution; mitigated by sandbox + permission prompts)\"}]}",
+    "wall_seconds": 11.931
+  }
+]

@@ -211,7 +211,9 @@ export function applyIncoming(queue: Finding[], repo: string, incoming: Incoming
     const claimed = inc.matches ? byId.get(inc.matches) : undefined
     const prior = claimed && claimed.repo === repo && claimed.file === inc.file ? canonical(byId, claimed) : undefined
 
-    if (!prior || prior.status === "obsolete" || prior.status === "closed") {
+    // canonical() stops on a duplicate whose target is missing or forms a cycle. That row is
+    // closed, not open: count the report as new instead of a sighting of it (571872ad).
+    if (!prior || prior.status === "obsolete" || prior.status === "closed" || prior.status === "duplicate") {
       const f = append(inc, "new", prior?.id)
       outcomes.push({ kind: "new", id: f.id })
       continue

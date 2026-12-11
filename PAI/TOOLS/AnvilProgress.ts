@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 import { createWriteStream, type WriteStream } from "node:fs";
+import { finishReasonOf, streamVerdict } from "./lib/stream-verdict";
+import { getSecret } from "./lib/secrets";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
@@ -86,8 +88,8 @@ async function readMoonshotApiKey(home: string, isMoonshotNative: boolean): Prom
   // OPENROUTER_API_KEY for them so a stray MOONSHOT_API_KEY (left over from Kimi
   // usage) doesn't get sent to OpenRouter as the wrong credential and 401.
   if (!isMoonshotNative) {
-    const orKey = process.env.OPENROUTER_API_KEY;
-    if (typeof orKey === "string" && orKey.trim().length > 0) return orKey.trim();
+    const orKey = getSecret("OPENROUTER_API_KEY", "api/openrouter");
+    if (orKey) return orKey;
     const fallbackKey = process.env.MOONSHOT_API_KEY;
     return typeof fallbackKey === "string" && fallbackKey.trim().length > 0 ? fallbackKey.trim() : null;
   }
@@ -217,7 +219,7 @@ function nextBoundary(buffer: string): { index: number; length: number } | null 
   if (crlf === -1) return { index: lf, length: 2 };
   return crlf < lf ? { index: crlf, length: 4 } : { index: lf, length: 2 };
 }
-async function consumeSseEvent(event: string, writer: WriteStream, append: (content: string) => void): Promise<boolean> {
+async function consumeSseEvent(event: string, writer: WriteStream, append: (content: string) => void, onFinish: (reason: string) => void): Promise<boolean> {
   let sawDone = false;
   for (const line of event.split(/\r?\n/)) {
     if (!line.startsWith("data:")) continue;
@@ -227,17 +229,19 @@ async function consumeSseEvent(event: string, writer: WriteStream, append: (cont
     await writeLine(writer, `${JSON.stringify(parsed)}\n`);
     const content = choiceDeltaContent(parsed);
     if (content) append(content);
+    const finish = finishReasonOf(parsed);
+    if (finish) onFinish(finish);
   }
   return sawDone;
 }
-async function drainSseBuffer(buffer: string, writer: WriteStream, append: (content: string) => void): Promise<{ buffer: string; sawDone: boolean }> {
+async function drainSseBuffer(buffer: string, writer: WriteStream, append: (content: string) => void, onFinish: (reason: string) => void): Promise<{ buffer: string; sawDone: boolean }> {
   let remaining = buffer;
   while (true) {
     const boundary = nextBoundary(remaining);
     if (!boundary) return { buffer: remaining, sawDone: false };
     const event = remaining.slice(0, boundary.index);
     remaining = remaining.slice(boundary.index + boundary.length);
-    if (await consumeSseEvent(event, writer, append)) return { buffer: remaining, sawDone: true };
+    if (await consumeSseEvent(event, writer, append, onFinish)) return { buffer: remaining, sawDone: true };
   }
 }
 function parseSsePayload(payload: string): unknown {
@@ -256,7 +260,7 @@ function choiceDeltaContent(value: unknown): string | null {
   const content = delta.content;
   return typeof content === "string" && content.length > 0 ? content : null;
 }
-async function streamSse(body: ReadableStream<Uint8Array>, writer: WriteStream, append: (content: string) => void): Promise<boolean> {
+async function streamSse(body: ReadableStream<Uint8Array>, writer: WriteStream, append: (content: string) => void, onFinish: (reason: string) => void): Promise<boolean> {
   const reader = body.getReader(), decoder = new TextDecoder();
   let buffer = "", sawDone = false;
   // Bounded by the request AbortController timeout, helper signal handling, or remote stream end.
@@ -264,11 +268,11 @@ async function streamSse(body: ReadableStream<Uint8Array>, writer: WriteStream, 
     const result = await reader.read();
     if (result.done) break;
     buffer += decoder.decode(result.value, { stream: true });
-    const drained = await drainSseBuffer(buffer, writer, append);
+    const drained = await drainSseBuffer(buffer, writer, append, onFinish);
     buffer = drained.buffer; sawDone = drained.sawDone;
   }
   buffer += decoder.decode();
-  if (!sawDone && buffer.trim().length > 0) sawDone = await consumeSseEvent(buffer, writer, append);
+  if (!sawDone && buffer.trim().length > 0) sawDone = await consumeSseEvent(buffer, writer, append, onFinish);
   return sawDone;
 }
 async function runMoonshot(args: Args, paths: Paths, apiKey: string, prompt: string): Promise<RunResult> {
@@ -281,11 +285,13 @@ async function runMoonshot(args: Args, paths: Paths, apiKey: string, prompt: str
     if (!response.ok) { timeoutControl.clear(); cleanupPoller(); return { verdict: "error", accumulated, reason: `HTTP ${response.status} ${await readResponseBodyText(response, HTTP_ERROR_BODY_TIMEOUT_MS)}` }; }
     if (!response.body) return { verdict: "error", accumulated, reason: "Moonshot response body missing" };
     stage = "stream";
-    const sawDone = await streamSse(response.body, writer, (content: string) => { accumulated += content; });
+    let finishReason: string | null = null;
+    const sawDone = await streamSse(response.body, writer, (content: string) => { accumulated += content; }, (reason: string) => { finishReason = reason; });
     if (state.timedOut) return { verdict: "timeout", accumulated, reason: `timed out after ${args.timeoutMs}ms` };
     if (state.interrupted) return { verdict: "error", accumulated, reason: "stream aborted: interrupted" };
-    if (sawDone || accumulated.length > 0) return { verdict: "success", accumulated };
-    return { verdict: "error", accumulated, reason: "stream ended without content" };
+    // Empty or truncated output is an error, not a clean result (lib/stream-verdict.ts).
+    const v = streamVerdict({ sawDone, accumulated, finishReason });
+    return v.verdict === "success" ? { verdict: "success", accumulated } : { verdict: "error", accumulated, reason: v.reason };
   } catch (error: unknown) {
     if (state.timedOut) return { verdict: "timeout", accumulated, reason: `timed out after ${args.timeoutMs}ms` };
     if (state.interrupted) return { verdict: "error", accumulated, reason: `${stage === "stream" ? "stream" : "request"} aborted: interrupted` };

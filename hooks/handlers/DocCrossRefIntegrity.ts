@@ -814,10 +814,17 @@ type Target = Pick<InferenceEdit, 'doc' | 'old_text'>;
  * their wording. Before this (2026-10-02 review), 62 of 98 queued proposals were rewordings of
  * a pending one: the worker re-runs on every Stop and the doc doesn't change until GP reviews.
  */
+/** Containment only counts when the shorter text is at least this long: a short
+ * target like "|" or "the" would otherwise match, and block, most proposals for its doc. */
+const MIN_CONTAINED_CHARS = 20;
+
 export function sameTarget(a: Target, b: Target): boolean {
   if (a.doc !== b.doc) return false;
   const x = a.old_text.trim(), y = b.old_text.trim();
-  return x.length > 0 && y.length > 0 && (x.includes(y) || y.includes(x));
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.length >= MIN_CONTAINED_CHARS && long.includes(short);
 }
 
 /** Rejected targets, newest last. Unreadable → empty (the worst case is a repeat proposal). */

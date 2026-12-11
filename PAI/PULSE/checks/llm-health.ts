@@ -29,8 +29,26 @@ export function parseTiers(spec: string | undefined): Tier[] {
   }).filter((t) => t.name && t.url)
 }
 
+/**
+ * Planned downtime: MEMORY/STATE/your-inference-host-maintenance.json = {"until": ISO, "reason": "..."}.
+ * Written by the night lane while it evicts prod. A missing, unparseable or expired file
+ * means no maintenance, so a stale file can't silence alerts past its own deadline.
+ */
+export function maintenanceUntil(raw: string | null, now: number): number | null {
+  if (!raw) return null
+  try {
+    const until = Date.parse(JSON.parse(raw).until)
+    return Number.isFinite(until) && until > now ? until : null
+  } catch {
+    return null
+  }
+}
+
 /** Pure transition: returns the next state and an alert when one is due. */
-export function step(tier: string, prev: TierState, probe: Probe, now: number): { next: TierState; alert: HealthAlert | null } {
+export function step(tier: string, prev: TierState, probe: Probe, now: number, inMaintenance = false): { next: TierState; alert: HealthAlert | null } {
+  // Down on purpose: don't start the countdown, so a tier that fails to come back
+  // alerts DOWN_ALERT_MS after the window closes. An alert already sent stays sent.
+  if (!probe.ok && inMaintenance) return { next: prev.alerted ? prev : {}, alert: null }
   if (probe.ok) {
     if (prev.alerted) {
       const mins = Math.round((now - (prev.downSince ?? now)) / 60_000)
@@ -46,6 +64,15 @@ export function step(tier: string, prev: TierState, probe: Probe, now: number): 
     return { next, alert: { title: `Local LLM down: ${tier}`, message: `${tier} has been unhealthy for ${mins} min: ${probe.error ?? "no detail"}. Local-first jobs fall back to cloud or fail until it returns.`, severity: "P1", source: "llm-health", id: `llm-${tier}` } }
   }
   return { next, alert: null }
+}
+
+/**
+ * State to persist after an alert attempt. An undelivered alert keeps the previous
+ * state, so the next tick sees the same transition and sends it again; otherwise a
+ * failed P1 would be marked alerted and never retried (review finding 45c27e85).
+ */
+export function stateAfterDelivery(prev: TierState, next: TierState, delivered: boolean): TierState {
+  return delivered ? next : prev
 }
 
 async function probe(t: Tier): Promise<Probe> {
@@ -66,22 +93,32 @@ async function probe(t: Tier): Promise<Probe> {
 if (import.meta.main) {
   const tiers = parseTiers(process.env.PAI_PULSE_LLM_TIERS)
   if (tiers.length === 0) { console.log("NO_ACTION"); process.exit(0) }
-  const statePath = join(process.env.PAI_DIR ?? join(process.env.HOME ?? "~", ".claude", "PAI"), "PULSE", "state", "llm-health.json")
+  const paiDir = process.env.PAI_DIR ?? join(process.env.HOME ?? "~", ".claude", "PAI")
+  const statePath = join(paiDir, "PULSE", "state", "llm-health.json")
   let state: Record<string, TierState> = {}
   try { if (existsSync(statePath)) state = JSON.parse(readFileSync(statePath, "utf-8")) } catch { state = {} }
 
   const now = Date.now()
   const lines: string[] = []
+  let maintRaw: string | null = null
+  try { maintRaw = readFileSync(join(paiDir, "MEMORY", "STATE", "your-inference-host-maintenance.json"), "utf-8") } catch { /* none */ }
+  const maint = maintenanceUntil(maintRaw, now)
+  if (maint) lines.push(`maintenance until ${new Date(maint).toISOString()}: down tiers not alerted`)
   for (const t of tiers) {
-    const { next, alert } = step(t.name, state[t.name] ?? {}, await probe(t), now)
+    const prev = state[t.name] ?? {}
+    const { next, alert } = step(t.name, prev, await probe(t), now, maint !== null)
     state[t.name] = next
     if (next.downSince) lines.push(`${t.name} down ${Math.round((now - next.downSince) / 60_000)} min: ${next.lastError}`)
     if (alert) {
+      let delivered = false
       try {
-        await fetch("http://localhost:31337/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(alert), signal: AbortSignal.timeout(3_000) })
+        const res = await fetch("http://localhost:31337/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(alert), signal: AbortSignal.timeout(3_000) })
+        delivered = res.ok
+        if (!res.ok) lines.push(`notify failed for ${alert.id}: HTTP ${res.status}; retrying next tick`)
       } catch (e) {
-        lines.push(`notify failed for ${alert.id}: ${e instanceof Error ? e.message : e}`)
+        lines.push(`notify failed for ${alert.id}: ${e instanceof Error ? e.message : e}; retrying next tick`)
       }
+      state[t.name] = stateAfterDelivery(prev, next, delivered)
     }
   }
   mkdirSync(dirname(statePath), { recursive: true })

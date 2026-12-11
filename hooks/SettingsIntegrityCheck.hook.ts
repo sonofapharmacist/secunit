@@ -7,6 +7,10 @@
  * scripts inject SessionStart hooks into settings.json; this surfaces the diff
  * before any work begins so the user can investigate before proceeding.
  *
+ * Also warns when API keys are in the session's environment. .bashrc stopped exporting them
+ * (ISA 20261004-220059_shell-secret-exports); tools pull from passage via PAI/TOOLS/lib/secrets.ts.
+ * A key showing up here means an export crept back, and every Bash-tool subprocess can read it.
+ *
  * TRIGGER: SessionStart
  * OUTPUT:  console.log warning + diff if uncommitted changes detected; silent otherwise
  * DESIGN:  fail-open always — never block session start
@@ -22,20 +26,55 @@ import { spawnSync } from "child_process";
 const HOME = process.env.HOME ?? "";
 const CLAUDE_DIR = `${HOME}/.claude`;
 
+/**
+ * Files whose changes must stay visible until GP commits them by hand. The 02:00 cron's `git add -A`
+ * excludes exactly these paths (SDR-security-pipeline F3), so tampering can't be laundered into a commit
+ * overnight. Keep this list and the crontab pathspec in sync.
+ */
+export const SECURITY_PATHS = ["settings.json", "hooks/security", "hooks/*.hook.ts", "PAI/USER/SECURITY"];
+
+/**
+ * Credential env var names that shouldn't be in a session. Exempt: Claude Code's own CLAUDE_CODE_* tokens, and the
+ * Anthropic credential a backend wrapper (glm.sh, minimax*.sh, offline.sh) sets alongside ANTHROPIC_BASE_URL.
+ */
+export function leakedKeyNames(env: Record<string, string | undefined>): string[] {
+  const backend = !!env.ANTHROPIC_BASE_URL?.trim();
+  return Object.keys(env)
+    .filter((k) => /_(API_KEY|TOKEN)$/.test(k) && env[k]?.trim())
+    .filter((k) => !k.startsWith("CLAUDE_CODE_"))
+    .filter((k) => !(backend && (k === "ANTHROPIC_API_KEY" || k === "ANTHROPIC_AUTH_TOKEN")))
+    .sort();
+}
+
+function checkEnvKeys(): void {
+  const names = leakedKeyNames(process.env);
+  if (names.length === 0) return;
+  console.log(`<system-reminder>
+⚠️  SECURITY: API keys are in this session's environment: ${names.join(", ")}.
+Every Bash-tool subprocess can read them. .bashrc is meant to export none (ISA 20261004-220059_shell-secret-exports).
+Find the export (grep -n "_API_KEY\\|_TOKEN" ~/.bashrc ~/.profile ~/.config/environment.d/*) and remove it; tools pull keys via PAI/TOOLS/lib/secrets.ts.
+</system-reminder>`);
+}
+
 function checkSettingsIntegrity(): void {
+  const changed = spawnSync(
+    "git",
+    ["-C", CLAUDE_DIR, "status", "--porcelain", "--untracked-files=all", "--", ...SECURITY_PATHS],
+    { stdio: "pipe", encoding: "utf-8" }
+  );
+  // git unavailable, not a repo, or clean — nothing to do
+  if (changed.status !== 0 || !changed.stdout?.trim()) return;
+
   const result = spawnSync(
     "git",
     ["-C", CLAUDE_DIR, "diff", "HEAD", "--", "settings.json"],
     { stdio: "pipe", encoding: "utf-8" }
   );
-
-  // git unavailable, not a repo, or clean — nothing to do
-  if (result.status !== 0 || !result.stdout?.trim()) return;
-
-  const diff = result.stdout.trim();
+  const stat = spawnSync("git", ["-C", CLAUDE_DIR, "diff", "HEAD", "--stat", "--", ...SECURITY_PATHS], { stdio: "pipe", encoding: "utf-8" });
+  const diff = `Changed security files (staged or not; review the content, then commit them yourself):\n${changed.stdout.trim()}\n\n${(stat.stdout ?? "").trim()}\n\nsettings.json diff:\n${(result.stdout ?? "").trim().slice(0, 4000) || "(none)"}`;
 
   console.log(`<system-reminder>
-⚠️  SECURITY: settings.json has uncommitted changes detected at session start.
+⚠️  SECURITY: security files have uncommitted changes at session start.
 
 This may indicate hook injection via a malicious npm package (Miasma/Phantom Gyp campaign).
 Check for unrecognized entries under hooks.SessionStart in particular.
@@ -51,17 +90,20 @@ ${diff}
 </system-reminder>`);
 }
 
-try {
-  // Consume stdin (session_id) — required by hook protocol
+if (import.meta.main) {
   try {
-    await Bun.stdin.text();
+    // Consume stdin (session_id) — required by hook protocol
+    try {
+      await Bun.stdin.text();
+    } catch {
+      // stdin unavailable — continue
+    }
+
+    checkSettingsIntegrity();
+    checkEnvKeys();
   } catch {
-    // stdin unavailable — continue
+    // fail-open — never crash session start
   }
 
-  checkSettingsIntegrity();
-} catch {
-  // fail-open — never crash session start
+  process.exit(0);
 }
-
-process.exit(0);

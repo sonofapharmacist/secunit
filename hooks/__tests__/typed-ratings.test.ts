@@ -21,3 +21,12 @@ describe('summarizeTypedRatings', () => {
     ], now)).toBeNull();
   });
 });
+
+describe('malformed rows (finding 2e40c769)', () => {
+  test('a row without a string timestamp is skipped, not fatal', () => {
+    const now = Date.parse('2026-10-03T12:00:00Z');
+    const ok = (d: number) => ({ timestamp: new Date(now - d * 86_400_000).toISOString(), rating: 8, source: 'explicit' });
+    const bad = { rating: 2, source: 'explicit', comment: 'no timestamp' } as any;
+    expect(summarizeTypedRatings([ok(1), ok(2), ok(3), bad], now)).toContain('Week: 8.0/10 (n=3)');
+  });
+});

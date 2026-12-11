@@ -2,8 +2,8 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   Shield, ShieldAlert, ShieldCheck, ShieldX, Eye, Lock,
-  FileWarning, Activity, Server, Plus, Trash2, X, Info, ChevronDown, ChevronRight,
-  BookOpen, Save, AlertTriangle,
+  FileWarning, Activity, Server, Info, ChevronDown, ChevronRight,
+  BookOpen, AlertTriangle,
 } from "lucide-react";
 
 interface SecurityPattern { pattern: string; reason: string }
@@ -117,214 +117,10 @@ function SectionHeader({ icon: Icon, title, count, children }: {
   );
 }
 
-// ── Add Pattern Form ──
-function AddPatternForm({ section, onAdd }: { section: string; onAdd: (p: string, r: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [pattern, setPattern] = useState("");
-  const [reason, setReason] = useState("");
-
-  const handleSubmit = () => {
-    if (!pattern.trim() || !reason.trim()) return;
-    onAdd(pattern.trim(), reason.trim());
-    setPattern(""); setReason(""); setOpen(false);
-  };
-
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-1 text-sm px-2 py-1 rounded transition-colors"
-        style={{ color: "#9BB0D6" }}
-        onMouseEnter={(e) => (e.currentTarget.style.color = "#E8EFFF")}
-        onMouseLeave={(e) => (e.currentTarget.style.color = "#9BB0D6")}
-      >
-        <Plus className="w-3 h-3" /> Add {section} pattern
-      </button>
-    );
-  }
-
-  return (
-    <div
-      className="flex items-center gap-2 p-3 rounded-lg mt-2"
-      style={{ background: "#12203D", border: "1px solid #1A2A4D" }}
-    >
-      <input
-        value={pattern}
-        onChange={e => setPattern(e.target.value)}
-        placeholder="Regex pattern"
-        className="flex-1 rounded px-2 py-1.5 text-xs mono"
-        style={{ background: "#0F1A33", border: "1px solid #1A2A4D", color: "#E8EFFF" }}
-      />
-      <input
-        value={reason}
-        onChange={e => setReason(e.target.value)}
-        placeholder="Reason"
-        onKeyDown={e => e.key === "Enter" && handleSubmit()}
-        className="flex-1 rounded px-2 py-1.5 text-xs"
-        style={{ background: "#0F1A33", border: "1px solid #1A2A4D", color: "#E8EFFF" }}
-      />
-      <button
-        onClick={handleSubmit}
-        className="pill"
-        style={{
-          padding: "6px 12px",
-          background: "rgba(59,130,246,0.25)",
-          color: "#9ACBFF",
-          border: "1px solid rgba(154,203,255,0.4)",
-          cursor: "pointer",
-        }}
-      >
-        Add
-      </button>
-      <button onClick={() => setOpen(false)} className="p-1" style={{ color: "#9BB0D6" }}>
-        <X className="w-4 h-4" />
-      </button>
-    </div>
-  );
-}
-
-// ── Add Path Form ──
-function AddPathForm({ onAdd }: { tier: string; onAdd: (path: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [path, setPath] = useState("");
-
-  const handleSubmit = () => {
-    if (!path.trim()) return;
-    onAdd(path.trim()); setPath(""); setOpen(false);
-  };
-
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-1 text-xs mt-2 px-1 py-0.5 rounded"
-        style={{ color: "#9BB0D6" }}
-      >
-        <Plus className="w-3 h-3" /> Add path
-      </button>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-2 mt-2">
-      <input
-        value={path}
-        onChange={e => setPath(e.target.value)}
-        placeholder="~/.example/path/**"
-        onKeyDown={e => e.key === "Enter" && handleSubmit()}
-        className="flex-1 rounded px-2 py-1 text-xs mono"
-        style={{ background: "#0F1A33", border: "1px solid #1A2A4D", color: "#E8EFFF" }}
-      />
-      <button
-        onClick={handleSubmit}
-        className="pill"
-        style={{
-          padding: "4px 10px",
-          background: "rgba(59,130,246,0.25)",
-          color: "#9ACBFF",
-          border: "1px solid rgba(154,203,255,0.4)",
-          cursor: "pointer",
-        }}
-      >
-        Add
-      </button>
-      <button onClick={() => setOpen(false)} className="p-0.5" style={{ color: "#9BB0D6" }}>
-        <X className="w-3 h-3" />
-      </button>
-    </div>
-  );
-}
-
-// ── Editable Pattern Row ──
-function EditablePatternRow({ pattern, index, color, onEdit, onRemove }: {
-  pattern: SecurityPattern; index: number; color: string;
-  onEdit: (i: number, field: "pattern" | "reason", value: string) => void;
-  onRemove: (i: number) => void;
-}) {
-  const [editingField, setEditingField] = useState<"pattern" | "reason" | null>(null);
-  const [editValue, setEditValue] = useState("");
-
-  const startEdit = (field: "pattern" | "reason") => {
-    setEditingField(field);
-    setEditValue(field === "pattern" ? pattern.pattern : pattern.reason);
-  };
-
-  const commitEdit = () => {
-    if (editingField && editValue.trim()) {
-      onEdit(index, editingField, editValue.trim());
-    }
-    setEditingField(null);
-  };
-
-  const cancelEdit = () => { setEditingField(null); };
-
-  return (
-    <tr className="group" style={{ borderBottom: "1px solid rgba(26,42,77,0.6)" }}>
-      <td className="px-4 py-2">
-        {editingField === "pattern" ? (
-          <input
-            autoFocus
-            value={editValue}
-            onChange={e => setEditValue(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }}
-            onBlur={commitEdit}
-            className="w-full rounded px-2 py-1 text-xs mono"
-            style={{ background: "#0F1A33", border: "1px solid #3B82F6", color: "#E8EFFF" }}
-          />
-        ) : (
-          <code
-            className="text-xs mono cursor-pointer hover:underline"
-            style={{ color }}
-            onClick={() => startEdit("pattern")}
-            title="Click to edit"
-          >
-            {pattern.pattern}
-          </code>
-        )}
-      </td>
-      <td className="px-4 py-2">
-        {editingField === "reason" ? (
-          <input
-            autoFocus
-            value={editValue}
-            onChange={e => setEditValue(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }}
-            onBlur={commitEdit}
-            className="w-full rounded px-2 py-1 text-xs"
-            style={{ background: "#0F1A33", border: "1px solid #3B82F6", color: "#E8EFFF" }}
-          />
-        ) : (
-          <span
-            className="text-xs cursor-pointer"
-            style={{ color: "#9BB0D6" }}
-            onClick={() => startEdit("reason")}
-            title="Click to edit"
-          >
-            {pattern.reason}
-          </span>
-        )}
-      </td>
-      <td className="px-2">
-        <button
-          onClick={() => onRemove(index)}
-          className="opacity-0 group-hover:opacity-100 p-1 transition-all"
-          style={{ color: "#6B80AB" }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = "#F87171")}
-          onMouseLeave={(e) => (e.currentTarget.style.color = "#6B80AB")}
-          title="Remove pattern"
-        >
-          <Trash2 className="w-3 h-3" />
-        </button>
-      </td>
-    </tr>
-  );
-}
-
-// ── Pattern Table ──
-function PatternTable({ patterns, type, onRemove, onEdit }: {
-  patterns: SecurityPattern[]; type: "blocked" | "alert" | "trusted";
-  onRemove: (i: number) => void; onEdit: (i: number, field: "pattern" | "reason", value: string) => void;
-}) {
+// ── Pattern Table (read-only) ──
+// Policy editing was removed 2026-10-04 (SDR-security-pipeline F1): PATTERNS.yaml changes go through git,
+// so no HTTP path can rewrite the policy the agent is guarded by.
+function PatternTable({ patterns, type }: { patterns: SecurityPattern[]; type: "blocked" | "alert" | "trusted" }) {
   const tone: Record<string, string> = {
     blocked: "#F87171",
     alert: "#FBBF24",
@@ -339,12 +135,14 @@ function PatternTable({ patterns, type, onRemove, onEdit }: {
           <tr style={{ borderBottom: "1px solid #1A2A4D" }}>
             <th className="text-left px-4 py-2 text-xs tracking-wider uppercase muted" style={{ width: "45%" }}>Pattern</th>
             <th className="text-left px-4 py-2 text-xs tracking-wider uppercase muted">Reason</th>
-            <th className="w-10" />
           </tr>
         </thead>
         <tbody>
           {patterns.map((p, i) => (
-            <EditablePatternRow key={i} pattern={p} index={i} color={text} onEdit={onEdit} onRemove={onRemove} />
+            <tr key={i} style={{ borderBottom: "1px solid rgba(26,42,77,0.6)" }}>
+              <td className="px-4 py-2"><code className="text-xs mono" style={{ color: text }}>{p.pattern}</code></td>
+              <td className="px-4 py-2"><span className="text-xs" style={{ color: "#9BB0D6" }}>{p.reason}</span></td>
+            </tr>
           ))}
         </tbody>
       </table>
@@ -352,66 +150,8 @@ function PatternTable({ patterns, type, onRemove, onEdit }: {
   );
 }
 
-// ── Editable Path Entry ──
-function EditablePathEntry({ path, tierName, index, onEdit, onRemove }: {
-  path: string; tierName: string; index: number;
-  onEdit: (tier: string, index: number, value: string) => void;
-  onRemove: (tier: string, index: number) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [editValue, setEditValue] = useState(path);
-
-  const commitEdit = () => {
-    if (editValue.trim() && editValue.trim() !== path) {
-      onEdit(tierName, index, editValue.trim());
-    }
-    setEditing(false);
-  };
-
-  return (
-    <div className="flex items-center gap-1 group">
-      {editing ? (
-        <input
-          autoFocus
-          value={editValue}
-          onChange={e => setEditValue(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") setEditing(false); }}
-          onBlur={commitEdit}
-          className="flex-1 rounded px-2 py-1 text-xs mono"
-          style={{ background: "#0F1A33", border: "1px solid #3B82F6", color: "#E8EFFF" }}
-        />
-      ) : (
-        <code
-          className="flex-1 text-xs mono rounded px-2 py-1 cursor-pointer transition-colors"
-          style={{ background: "#12203D", color: "#D6E1F5" }}
-          onClick={() => { setEditValue(path); setEditing(true); }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "#17284A")}
-          onMouseLeave={(e) => (e.currentTarget.style.background = "#12203D")}
-          title="Click to edit"
-        >
-          {path}
-        </code>
-      )}
-      <button
-        onClick={() => onRemove(tierName, index)}
-        className="opacity-0 group-hover:opacity-100 p-0.5 transition-all"
-        style={{ color: "#6B80AB" }}
-        onMouseEnter={(e) => (e.currentTarget.style.color = "#F87171")}
-        onMouseLeave={(e) => (e.currentTarget.style.color = "#6B80AB")}
-        title="Remove path"
-      >
-        <Trash2 className="w-3 h-3" />
-      </button>
-    </div>
-  );
-}
-
-// ── Path Tier Card ──
-function PathTierCard({ tier, onRemovePath, onEditPath }: {
-  tier: PathTier;
-  onRemovePath: (tierName: string, index: number) => void;
-  onEditPath: (tierName: string, index: number, value: string) => void;
-}) {
+// ── Path Tier Card (read-only) ──
+function PathTierCard({ tier }: { tier: PathTier }) {
   const tierConfig: Record<string, { icon: typeof Lock; color: string }> = {
     zeroAccess: { icon: ShieldX, color: "#F87171" },
     alertAccess: { icon: AlertTriangle, color: "#FBBF24" },
@@ -432,14 +172,7 @@ function PathTierCard({ tier, onRemovePath, onEditPath }: {
       <p className="text-xs muted">{tier.effect}</p>
       <div className="space-y-1">
         {tier.paths.map((path, i) => (
-          <EditablePathEntry
-            key={i}
-            path={path}
-            tierName={tier.tier}
-            index={i}
-            onEdit={onEditPath}
-            onRemove={onRemovePath}
-          />
+          <code key={i} className="block text-xs mono rounded px-2 py-1" style={{ background: "#12203D", color: "#D6E1F5" }}>{path}</code>
         ))}
       </div>
     </div>
@@ -553,9 +286,6 @@ export default function SecurityPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"policy" | "rules" | "events" | "hooks">("policy");
   const [rulesContent, setRulesContent] = useState("");
-  const [rulesSaving, setRulesSaving] = useState(false);
-  const [rulesSaved, setRulesSaved] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState<{ type: string; section?: string; tier?: string; index: number } | null>(null);
 
   const fetchData = useCallback(() => {
     fetch("/api/security").then(r => r.json()).then(d => { setData(d); setRulesContent(d.securityRules || ""); setLoading(false); }).catch(() => setLoading(false));
@@ -563,53 +293,6 @@ export default function SecurityPage() {
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
-
-  const mutatePolicy = async (body: Record<string, unknown>) => {
-    await fetch("/api/security/patterns", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    fetchData();
-  };
-
-  const saveRules = async () => {
-    setRulesSaving(true);
-    await fetch("/api/security/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: rulesContent }) });
-    setRulesSaving(false);
-    setRulesSaved(true);
-    setTimeout(() => setRulesSaved(false), 2000);
-  };
-
-  const handleAddPattern = (section: string) => (pattern: string, reason: string) => {
-    mutatePolicy({ action: "add_pattern", section, pattern, reason });
-  };
-
-  const handleRemovePattern = (section: string, index: number) => {
-    setConfirmRemove({ type: "pattern", section, index });
-  };
-
-  const handleEditPattern = (section: string) => (index: number, field: "pattern" | "reason", value: string) => {
-    mutatePolicy({ action: "edit_pattern", section, index, [field]: value });
-  };
-
-  const handleAddPath = (tier: string) => (path: string) => {
-    mutatePolicy({ action: "add_path", tier, path });
-  };
-
-  const handleEditPath = (tier: string, index: number, value: string) => {
-    mutatePolicy({ action: "edit_path", tier, index, path: value });
-  };
-
-  const handleRemovePath = (tier: string, index: number) => {
-    setConfirmRemove({ type: "path", tier, index });
-  };
-
-  const confirmAction = () => {
-    if (!confirmRemove) return;
-    if (confirmRemove.type === "pattern") {
-      mutatePolicy({ action: "remove_pattern", section: confirmRemove.section, index: confirmRemove.index });
-    } else {
-      mutatePolicy({ action: "remove_path", tier: confirmRemove.tier, index: confirmRemove.index });
-    }
-    setConfirmRemove(null);
-  };
 
   if (loading) {
     return (
@@ -646,46 +329,6 @@ export default function SecurityPage() {
 
   return (
     <div className="px-4 sm:px-6 py-6 max-w-7xl mx-auto">
-      {/* Confirm Dialog */}
-      {confirmRemove && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center"
-          style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)" }}
-        >
-          <div className="telos-card max-w-md" style={{ cursor: "default", padding: 24 }}>
-            <div className="flex items-center gap-2 mb-3">
-              <ShieldAlert className="w-5 h-5" style={{ color: "#FBBF24" }} />
-              <h3 className="text-sm font-semibold" style={{ color: "#E8EFFF" }}>Remove Security Rule?</h3>
-            </div>
-            <p className="text-xs mb-4" style={{ color: "#9BB0D6" }}>
-              This will immediately update the security policy. The change takes effect on the next tool call.
-            </p>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setConfirmRemove(null)}
-                className="pill"
-                style={{ padding: "6px 14px", cursor: "pointer" }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmAction}
-                className="pill"
-                style={{
-                  padding: "6px 14px",
-                  background: "rgba(248,113,113,0.2)",
-                  color: "#F87171",
-                  border: "1px solid rgba(248,113,113,0.4)",
-                  cursor: "pointer",
-                }}
-              >
-                Remove
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Header */}
       <div className="mb-6">
         <div className="flex items-center gap-3 mb-1">
@@ -811,20 +454,14 @@ export default function SecurityPage() {
       {/* ── POLICY TAB ── */}
       {activeTab === "policy" && (
         <div>
-          <SectionHeader icon={ShieldX} title="Hard-Blocked Commands" count={data.blocked.length}>
-            <AddPatternForm section="blocked" onAdd={handleAddPattern("blocked")} />
-          </SectionHeader>
-          <PatternTable patterns={data.blocked} type="blocked" onRemove={i => handleRemovePattern("blocked", i)} onEdit={handleEditPattern("blocked")} />
+          <SectionHeader icon={ShieldX} title="Hard-Blocked Commands" count={data.blocked.length} />
+          <PatternTable patterns={data.blocked} type="blocked" />
 
-          <SectionHeader icon={FileWarning} title="Alert-Only Commands" count={data.alerts.length}>
-            <AddPatternForm section="alert" onAdd={handleAddPattern("alert")} />
-          </SectionHeader>
-          <PatternTable patterns={data.alerts} type="alert" onRemove={i => handleRemovePattern("alert", i)} onEdit={handleEditPattern("alert")} />
+          <SectionHeader icon={FileWarning} title="Alert-Only Commands" count={data.alerts.length} />
+          <PatternTable patterns={data.alerts} type="alert" />
 
-          <SectionHeader icon={ShieldCheck} title="Trusted Fast-Paths" count={data.trusted.length}>
-            <AddPatternForm section="trusted" onAdd={handleAddPattern("trusted")} />
-          </SectionHeader>
-          <PatternTable patterns={data.trusted} type="trusted" onRemove={i => handleRemovePattern("trusted", i)} onEdit={handleEditPattern("trusted")} />
+          <SectionHeader icon={ShieldCheck} title="Trusted Fast-Paths" count={data.trusted.length} />
+          <PatternTable patterns={data.trusted} type="trusted" />
 
           <SectionHeader icon={BookOpen} title="Security Rules">
             <button
@@ -855,8 +492,7 @@ export default function SecurityPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {data.pathTiers.map((tier, i) => (
               <div key={i}>
-                <PathTierCard tier={tier} onRemovePath={handleRemovePath} onEditPath={handleEditPath} />
-                <AddPathForm tier={tier.tier} onAdd={handleAddPath(tier.tier)} />
+                <PathTierCard tier={tier} />
               </div>
             ))}
           </div>
@@ -931,26 +567,7 @@ export default function SecurityPage() {
       {/* ── RULES TAB ── */}
       {activeTab === "rules" && (
         <div>
-          <SectionHeader icon={BookOpen} title="Security Rules">
-            <div className="flex items-center gap-2">
-              {rulesSaved && <span className="text-xs" style={{ color: "#4ADE80" }}>Saved</span>}
-              <button
-                onClick={saveRules}
-                disabled={rulesSaving}
-                className="flex items-center gap-1 text-sm pill"
-                style={{
-                  padding: "6px 14px",
-                  background: "rgba(59,130,246,0.25)",
-                  color: "#9ACBFF",
-                  border: "1px solid rgba(154,203,255,0.4)",
-                  cursor: rulesSaving ? "not-allowed" : "pointer",
-                  opacity: rulesSaving ? 0.5 : 1,
-                }}
-              >
-                <Save className="w-3 h-3" /> {rulesSaving ? "Saving..." : "Save Rules"}
-              </button>
-            </div>
-          </SectionHeader>
+          <SectionHeader icon={BookOpen} title="Security Rules" />
           <div className="telos-card" style={{ cursor: "default", padding: 0, overflow: "hidden", borderLeft: "3px solid #9ACBFF" }}>
             <div
               className="flex items-center gap-2 px-3 py-2"
@@ -958,11 +575,11 @@ export default function SecurityPage() {
             >
               <BookOpen className="w-4 h-4" style={{ color: "#9ACBFF" }} />
               <span className="text-xs font-semibold" style={{ color: "#E8EFFF" }}>SECURITY_RULES.md</span>
-              <span className="text-xs muted ml-2">Natural language BLOCK/ALLOW rules — currently disabled</span>
+              <span className="text-xs muted ml-2">Natural language BLOCK/ALLOW rules — currently disabled · read-only here; edit via git</span>
             </div>
             <textarea
               value={rulesContent}
-              onChange={e => setRulesContent(e.target.value)}
+              readOnly
               className="w-full text-xs mono p-4 border-0 resize-y"
               style={{ background: "#060B1A", color: "#E8EFFF", outline: "none" }}
               rows={20}

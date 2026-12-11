@@ -1,0 +1,3 @@
+# Keeps test-provoked security events out of PAI/MEMORY/SECURITY.
+[test]
+preload = ["./__tests__/isolate-security-log.ts"]

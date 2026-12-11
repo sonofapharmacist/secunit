@@ -1,5 +1,5 @@
-import { readFileSync, existsSync } from 'fs';
-import { resolve } from 'path';
+import { readFileSync, existsSync, realpathSync } from 'fs';
+import { resolve, dirname, basename } from 'path';
 import { homedir } from 'os';
 import { createHash } from 'crypto';
 import { join } from 'path';
@@ -75,13 +75,12 @@ interface CanaryRecord {
   patternsHash?: string | null;
 }
 
-const HOME = homedir();
-const OBS_DIR = join(HOME, '.claude', 'PAI', 'MEMORY', 'OBSERVABILITY');
+const obsDir = () => paiPath('MEMORY', 'OBSERVABILITY');
 
 function checkPatternsIntegrity(sessionId: string | undefined): InspectionResult {
   if (!sessionId) return ALLOW;
 
-  const canaryFile = join(OBS_DIR, `session-canary-${sessionId}.json`);
+  const canaryFile = join(obsDir(), `session-canary-${sessionId}.json`);
   if (!existsSync(canaryFile)) return ALLOW;
 
   let record: CanaryRecord;
@@ -227,6 +226,65 @@ function inspectBashPaths(command: string, config: PatternsConfig): InspectionRe
   return ALLOW;
 }
 
+// ── Bash writes to readOnly / confirmWrite paths ──
+//
+// SDR-security-pipeline (2026-10-04, found by cross-vendor audit): readOnly and confirmWrite were enforced
+// only for file tools, so `sed -i … PATTERNS.yaml` or `cat > hooks/security/x.ts` via Bash went through.
+// Detecting every way a shell can write is a blocklist that can't be completed, so this is an allowlist:
+// a command that names a protected path passes only if every pipe segment starts with a known read-only
+// command and nothing redirects into a file. Anything else is denied (readOnly) or asks (confirmWrite).
+// Shell obfuscation can still evade it; SettingsIntegrityCheck at session start is the backstop.
+const READ_ONLY_SEGMENT = /^(sudo\s+(-\S+\s+)*)?(cat|less|head|tail|grep|egrep|rg|wc|diff|cmp|ls|stat|file|bat|jq|yq|sha256sum|sha1sum|md5sum|readlink|realpath|basename|dirname|test|\[|git\s+(-C\s+\S+\s+)?(diff|log|show|status|blame|ls-files|check-ignore|add|commit|rev-parse))(\s|$)/;
+const HARMLESS_REDIRECT = /\d*>&\d|\d*>\s*\/dev\/null/g;
+const RELATIVE_PROTECTED_ROOTS = [join(homedir(), '.claude'), homedir()];
+
+function relativePathTokens(command: string): string[] {
+  return command.split(/[\s'"`;|&()<>=]+/).filter((t) =>
+    t && !/^[-/~$]/.test(t) && !/^https?:/.test(t) && (t.includes('/') || /^settings(\.local)?\.json$/.test(t)));
+}
+
+/** Candidate absolute paths for a token, plus their symlink-resolved forms. */
+function candidatePaths(tok: string, relative: boolean): string[] {
+  const bases = relative ? RELATIVE_PROTECTED_ROOTS.map((r) => join(r, tok)) : [resolve(expandTilde(tok))];
+  return bases.flatMap((p) => [p, realResolve(p)]);
+}
+
+function inspectBashProtectedWrites(command: string, config: PatternsConfig): InspectionResult {
+  const readOnly = config.paths.readOnly || [];
+  const confirmWrite = config.paths.confirmWrite || [];
+  if (!readOnly.length && !confirmWrite.length) return ALLOW;
+  const toks = [...extractPathTokens(command).map((t) => ({ t, rel: false })), ...relativePathTokens(command).map((t) => ({ t, rel: true }))];
+  let hitReadOnly: string | null = null;
+  let hitConfirm: string | null = null;
+  for (const { t, rel } of toks) {
+    for (const c of candidatePaths(t, rel)) {
+      for (const p of readOnly) if (!hitReadOnly && matchesPathPattern(c, p)) hitReadOnly = p;
+      for (const p of confirmWrite) if (!hitConfirm && matchesPathPattern(c, p)) hitConfirm = p;
+    }
+  }
+  if (!hitReadOnly && !hitConfirm) return ALLOW;
+  const stripped = command.replace(HARMLESS_REDIRECT, '');
+  const readOnlyCommand = !/>/.test(stripped) && !SHELL_CHAIN_OPERATORS.test(stripped) &&
+    stripped.split('|').every((seg) => READ_ONLY_SEGMENT.test(seg.trim()));
+  if (readOnlyCommand) return ALLOW;
+  if (hitReadOnly) return deny(`Read-only path in a command that may write it: ${hitReadOnly}`);
+  return requireApproval(`Command may write a protected file: ${hitConfirm}`);
+}
+
+/** Follow symlinks through the deepest existing ancestor, so /tmp/link/x can't stand in for a protected path. */
+function realResolve(p: string): string {
+  let head = p;
+  const tail: string[] = [];
+  for (let i = 0; i < 64; i++) {
+    try { return join(realpathSync(head), ...tail.reverse()); } catch { /* not there yet */ }
+    const parent = dirname(head);
+    if (parent === head) return p;
+    tail.push(basename(head));
+    head = parent;
+  }
+  return p;
+}
+
 // ── Inspection Logic ──
 
 // Shell chaining operators that allow injecting a second command after a trusted prefix
@@ -240,6 +298,10 @@ function inspectBash(command: string, config: PatternsConfig): InspectionResult 
   // trusted short-circuit so a trusted tool cannot be used as a read primitive.
   const pathResult = inspectBashPaths(normalized, config);
   if (pathResult.action === 'deny') return pathResult;
+
+  // Writes to readOnly/confirmWrite paths, checked before the trusted short-circuit for the same reason.
+  const writeResult = inspectBashProtectedWrites(normalized, config);
+  if (writeResult.action !== 'allow') return writeResult;
 
   // Trusted patterns short-circuit ONLY when no shell chaining operators are present.
   // A trusted prefix followed by && malicious_suffix must fall through to full inspection.
@@ -268,7 +330,14 @@ function inspectBash(command: string, config: PatternsConfig): InspectionResult 
 }
 
 function inspectPath(filePath: string, action: FileAction, config: PatternsConfig): InspectionResult {
-  const normalized = resolve(expandTilde(filePath));
+  const lexical = resolve(expandTilde(filePath));
+  // Check the symlink-resolved path too: a link elsewhere must not stand in for a protected path.
+  const real = realResolve(lexical);
+  if (real !== lexical) {
+    const viaLink = inspectPath(real, action, config);
+    if (viaLink.action !== 'allow') return viaLink;
+  }
+  const normalized = lexical;
 
   for (const p of (config.paths.zeroAccess || [])) {
     if (matchesPathPattern(normalized, p)) return deny(`Zero access path: ${p}`);

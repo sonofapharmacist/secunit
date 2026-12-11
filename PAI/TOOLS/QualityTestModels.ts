@@ -24,10 +24,6 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 
-const LOCAL_AUTH_HEADERS: Record<string, string> = process.env.PAI_INFERENCE_TOKEN
-  ? { Authorization: `Bearer ${process.env.PAI_INFERENCE_TOKEN}` }
-  : {}
-
 // detectServerType: the server is always llama-server (OpenAI-compatible).
 // We probe /v1/models to confirm it's reachable; if it isn't, callers will get
 // errors from subsequent calls — there is no Ollama fallback.
@@ -35,7 +31,7 @@ async function detectServerType(baseUrl: string, timeoutMs = 3000): Promise<'ope
   try {
     const controller = new AbortController()
     const id = setTimeout(() => controller.abort(), timeoutMs)
-    const response = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal, headers: LOCAL_AUTH_HEADERS })
+    const response = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal })
     clearTimeout(id)
     if (response.ok) return 'openai'
   } catch {}
@@ -484,7 +480,7 @@ async function generateResponse(
 
   const response = await fetchWithTimeout(`${baseUrl}/v1/chat/completions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...LOCAL_AUTH_HEADERS },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model,
       messages: [{ role: 'user', content: promptText }],
@@ -502,7 +498,7 @@ async function generateResponse(
 async function fetchAvailableModels(baseUrl: string, timeoutMs: number): Promise<{ models: string[] }> {
   // Probe to surface unreachable-server errors early; result is informational.
   await detectServerType(baseUrl)
-  const response = await fetchWithTimeout(`${baseUrl}/v1/models`, { method: 'GET', headers: LOCAL_AUTH_HEADERS }, timeoutMs)
+  const response = await fetchWithTimeout(`${baseUrl}/v1/models`, { method: 'GET' }, timeoutMs)
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}: ${await response.text()}`)
   }

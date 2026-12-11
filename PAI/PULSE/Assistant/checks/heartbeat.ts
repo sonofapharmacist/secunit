@@ -101,9 +101,10 @@ Respond with ONLY one of:
 
   const env: Record<string, string> = { ...process.env, HOME: process.env.HOME ?? "" } as Record<string, string>
   delete env.ANTHROPIC_API_KEY
+  delete env.ANTHROPIC_AUTH_TOKEN
 
   const proc = Bun.spawn(
-    [claudePath, "--print", "--model", "claude-haiku-4-5-20251001", "--tools", "", "--output-format", "text", "--setting-sources", "", "--system-prompt", ""],
+    [claudePath, "--print", "--model", "claude-haiku-5-5", "--tools", "", "--output-format", "text", "--setting-sources", "", "--system-prompt", ""],
     { stdin: new Blob([prompt]), stdout: "pipe", stderr: "pipe", env }
   )
 

@@ -20,6 +20,7 @@ Usage:
 """
 
 import os, json, time, subprocess, sys, urllib.request, urllib.error, re, argparse
+from agy_call import call_agy
 
 # ── OpenRouter endpoints (subset of coding_battery.py ENDPOINTS) ─────────────
 
@@ -100,6 +101,9 @@ ENDPOINTS = {
         "force_endpoint_max_tokens": True,
         # reasoning:{effort:"low"} tested, made no measurable difference to token
         # consumption on this model — omitted, unlike the Pro entry above.
+        # Pinned to CoreWeave fp8 (2026-10-15, GP): 32 OR providers serve it,
+        # the cheapest are fp4 quants. DeepSeek direct is blocked by our no-training setting.
+        "extra_payload": {"provider": {"order": ["coreweave/fp8"], "allow_fallbacks": False}},
     },
     "or_qwen38_max": {
         "name": "Qwen3.8-Max (2.4T/95B MoE, OpenRouter, reasoning cannot be disabled)",
@@ -150,6 +154,20 @@ ENDPOINTS = {
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
     },
+    "or_m3_low": {
+        "name": "MiniMax M3 (OpenRouter, reasoning low; M3.1 Flash comparison)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "minimax/minimax-m3", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "low"}},
+    },
+    "or_m31_flash": {
+        "name": "MiniMax M3.1 Flash (OpenRouter free; launched Space Bunny)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "minimax/minimax-m3.1-flash:free", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "low"}},
+    },
     "or_space_bunny": {
         "name": "Space Bunny Alpha (stealth, OpenRouter free)",
         "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -164,6 +182,13 @@ ENDPOINTS = {
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
     },
+    "or_haiku55": {
+        # 2026-10-07 launch; no reasoning.effort → Anthropic default, matching the sonnet55 row.
+        "name": "Claude Haiku 5.5 (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-haiku-5.5", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
     "or_grok47": {
         "name": "xAI Grok 4.7 (OpenRouter)",
         "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -171,12 +196,87 @@ ENDPOINTS = {
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
     },
+    "mistral_large4": {
+        # 2026-10-07: Mistral direct API preview (1T/49B-active). reasoning_effort is
+        # "none" | "high"; at "high" content is thinking+text blocks (text kept).
+        "name": "Mistral Large 4 preview (Mistral direct, reasoning high)",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "model": "mistral-large-4", "passage_key": "api/mistral",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning_effort": "high"},
+    },
     "or_hy4": {
         "name": "Tencent Hy4 preview (770B/49B MoE, OpenRouter)",
         "url": "https://openrouter.ai/api/v1/chat/completions",
         "model": "tencent/hy4-preview", "passage_key": "api/openrouter",
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning": {"effort": "low"}},
+    },
+    "or_gemini4_argon": {
+        # 2026-10-13: Gemini 4 Argon (Gemini app GA for Pro/Ultra); OR $2/$10.
+        "name": "Google Gemini 4 Argon (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "google/gemini-4-argon", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "low"}},
+    },
+    "or_gemini4_argon_high": {
+        # Only effort=high turns on thinking for Argon via OR (low/default = 0 reasoning tokens).
+        "name": "Google Gemini 4 Argon (OpenRouter, reasoning high)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "google/gemini-4-argon", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning": {"effort": "high"}},
+    },
+    "agy_gemini4_argon_high": {
+        # 2026-10-15: Argon reached AI Pro in Antigravity, so the thinking-on run that died on
+        # OR 402 (10-13) finishes on the subscription via jailed agy (agy_call.py). Not OR —
+        # bench_model.ts routes it as cloud because the key lives here. agy has no tools API,
+        # so T8 (native function calling, an API property) is carried from or_gemini4_argon_high's
+        # 10-13 run: T8 1/1 in sweep_results/2026-10-13/or_unified_or_gemini4_argon_high.json.
+        "name": "Google Gemini 4 Argon High (Antigravity, jailed agy, AI Pro)",
+        "url": "agy-jail", "model": "gemini-4-argon-high", "agy_model": "gemini-4-argon-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "t8_carried": {"score": 1, "source": "sweep_results/2026-10-13/or_unified_or_gemini4_argon_high.json"},
+    },
+    "agy_gemini4_hydrogen_high": {
+        # 2026-11-13: Hydrogen (Gemini 4 fast tier, 3.8 Flash successor) is on AI Pro in agy at launch.
+        # Same route as agy_gemini4_argon_high. T8 carried from a T8-only OR probe (2.5s, tool_call ok).
+        "name": "Google Gemini 4 Hydrogen High (Antigravity, jailed agy, AI Pro)",
+        "url": "agy-jail", "model": "gemini-4-hydrogen-high", "agy_model": "gemini-4-hydrogen-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "t8_carried": {"score": 1, "source": "sweep_results/2026-11-13/t8_or_gemini4_hydrogen_high.json"},
+    },
+    "agy_gemini4_carbon_high": {
+        # 2026-12-06: Carbon listed on AI Pro in agy. Same route as agy_gemini4_hydrogen_high.
+        # T8 carried from a T8-only OR probe at reasoning effort high.
+        "name": "Google Gemini 4 Carbon High (Antigravity, jailed agy, AI Pro)",
+        "url": "agy-jail", "model": "gemini-4-carbon-high", "agy_model": "gemini-4-carbon-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "t8_carried": {"score": 1, "source": "sweep_results/2026-12-06/t8_or_gemini4_carbon_high.json"},
+    },
+    "agy_gemini4_neon_high": {
+        # 2026-12-06: Neon listed on AI Pro in agy. Same route as agy_gemini4_hydrogen_high.
+        # T8 carried from a T8-only OR probe at reasoning effort high.
+        "name": "Google Gemini 4 Neon High (Antigravity, jailed agy, AI Pro)",
+        "url": "agy-jail", "model": "gemini-4-neon-high", "agy_model": "gemini-4-neon-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "t8_carried": {"score": 1, "source": "sweep_results/2026-12-06/t8_or_gemini4_neon_high.json"},
+    },
+    "agy_gemini38_flash_high": {
+        # 2026-11-14: threat-only (v2) baseline for Hydrogen's Flash-replacement question; same agy route
+        # and thinking level as agy_gemini4_hydrogen_high. Unified not run here (native 50/53 from 09-22);
+        # if it ever is, T8 needs carrying since agy has no tools API.
+        "name": "Google Gemini 3.8 Flash High (Antigravity, jailed agy, AI Pro)",
+        "url": "agy-jail", "model": "gemini-3.8-flash-high", "agy_model": "gemini-3.8-flash-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gemini4_argon_default": {
+        # Same model, no reasoning.effort override → OpenRouter/Google default effort.
+        "name": "Google Gemini 4 Argon (OpenRouter, default effort)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "google/gemini-4-argon", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
     },
     "or_mimo26_flash": {
         "name": "Xiaomi MiMo-V2.6-Flash (310B MoE, OpenRouter)",
@@ -228,6 +328,8 @@ def call_openai_compat(cfg: dict, prompt: str, max_tokens: int = None) -> tuple[
 
 def _call_openai_compat_once(cfg: dict, prompt: str, max_tokens: int = None) -> tuple[str, float, str]:
     """OpenAI-compat chat/completions call. Adds extra_payload if present."""
+    if cfg.get("agy_model"):
+        return call_agy(cfg, prompt)
     api_key = resolve_key(cfg["passage_key"])
     # R-battery's hardcoded max_tokens=3000 starves reasoning models whose thinking
     # trace alone can exceed that budget (content empty, no answer text ever emitted).
@@ -545,7 +647,9 @@ def run_target(target_key: str) -> dict:
     # ── T1-T9 ──
     print(f"\n=== T1-T9 (max {T_MAX}) ===")
     for tid, label, scorer, prompt, max_pts in T_TESTS:
-        if tid == "T8":
+        if tid == "T8" and cfg.get("t8_carried"):
+            score, elapsed, err = cfg["t8_carried"]["score"], 0.0, f"carried:{cfg['t8_carried']['source']}"
+        elif tid == "T8":
             ok, elapsed, err = _t8_tool_call(cfg)
             score = max_pts if ok else 0
         else:

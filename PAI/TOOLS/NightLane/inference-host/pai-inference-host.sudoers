@@ -1,0 +1,13 @@
+# Installed as /etc/sudoers.d/pai-your-inference-host on your-inference-host (root 0440, visudo -cf before install). Reference copy.
+# PAI automation on your-inference-host (the your-pai-host-munro key logs in as axcint09). Only these run without a
+# password; everything else uses axcint09 sudo-group membership and asks for it. Added 2026-10-20.
+# Model swaps need none of this beyond restart: flags live in ~axcint09/llama-units/*.env.
+Cmnd_Alias LLAMA_UNITS = /usr/bin/systemctl start llama-server, /usr/bin/systemctl stop llama-server, \
+    /usr/bin/systemctl restart llama-server, /usr/bin/systemctl start llama-server-fast, \
+    /usr/bin/systemctl stop llama-server-fast, /usr/bin/systemctl restart llama-server-fast, \
+    /usr/bin/systemctl start --no-block llama-server-fast, /usr/bin/systemctl stop llama-server llama-server-fast, \
+    /usr/bin/systemctl start llama-server llama-server-fast, /usr/bin/systemctl restart llama-server llama-server-fast
+Cmnd_Alias NIGHTLANE = /usr/local/sbin/nightlane-restore, /usr/local/sbin/nightlane-deadman-arm, \
+    /usr/bin/systemctl stop nightlane-deadman.timer nightlane-deadman.service, \
+    /usr/bin/systemctl reset-failed nightlane-deadman.timer nightlane-deadman.service
+axcint09 ALL=(root) NOPASSWD: LLAMA_UNITS, NIGHTLANE

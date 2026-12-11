@@ -38,7 +38,7 @@
 
 import { readFileSync, existsSync, readdirSync } from 'fs';
 import { join } from 'path';
-import { getPaiDir, getSettingsPath } from './lib/paths';
+import { getPaiDir, getSettingsPath, handoverPath } from './lib/paths';
 import { recordSessionStart } from './lib/notifications';
 import { loadLearningDigest, loadWisdomFrames, loadFailurePatterns, loadSignalTrends, loadSynthesisPatterns } from './lib/learning-readback';
 import { findArtifactPath } from './lib/isa-utils';
@@ -516,9 +516,9 @@ ${lines.join('\n')}
     let compactHandover = '';
     if (stdinSource === 'compact' && stdinSessionId) {
       try {
-        const handoverPath = join(paiDir, 'MEMORY', 'STATE', `handover-${stdinSessionId}.md`);
-        if (existsSync(handoverPath)) {
-          compactHandover = readFileSync(handoverPath, 'utf-8').trim();
+        const handoverFile = handoverPath(join(paiDir, 'MEMORY', 'STATE'), stdinSessionId);
+        if (existsSync(handoverFile)) {
+          compactHandover = readFileSync(handoverFile, 'utf-8').trim();
           console.error(`📦 Loaded pre-compaction handover (${compactHandover.length} chars)`);
         }
       } catch (err) {

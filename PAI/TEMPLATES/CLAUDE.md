@@ -68,6 +68,7 @@ ratings, use:
 | Agent system | `PAI/DOCUMENTATION/Agents/AgentSystem.md` |
 | Skills | `skills/` |
 | Hooks | `hooks/` |
+| Reading a public page (headless) | WebFetch first. If it fails or refuses the host, `whetstone fetch <url>` (sanitized Markdown with a provenance header; exit 3 = refused by policy, don't work around it; exit 6 = not installed). Then Playwright MCP. |
 
 Load these on demand. Only this file and what it `@`-imports are read at every session start —
 keeping that set small is what keeps sessions fast.

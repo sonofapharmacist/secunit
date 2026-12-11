@@ -1,0 +1,18 @@
+{
+  "name": "whetstone",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "whetstone": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "install-curl": "bun scripts/install-curl-impersonate.ts",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}

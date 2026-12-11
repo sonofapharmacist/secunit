@@ -35,6 +35,7 @@
 
 import { writeFileSync, existsSync, readFileSync, unlinkSync } from 'fs';
 import { join } from 'path';
+import { handoverPath } from './lib/paths';
 import { getISOTimestamp } from './lib/time';
 import { setTabState, cleanupKittySession } from './lib/tab-setter';
 import { readRegistry, writeRegistry, findArtifactPath } from './lib/isa-utils';
@@ -199,7 +200,7 @@ async function main() {
 
     // Pre-compaction handover (PreCompact.hook.ts) is only useful mid-session
     if (sessionId) {
-      const handover = join(STATE_DIR, `handover-${sessionId}.md`);
+      const handover = handoverPath(STATE_DIR, sessionId);
       try { if (existsSync(handover)) unlinkSync(handover); } catch { /* best-effort */ }
     }
 

@@ -1,0 +1,658 @@
+{
+  "calls": 7,
+  "effort": "medium",
+  "grades": [
+    {
+      "scale": "v2.0",
+      "total": 1.2,
+      "calls": 7,
+      "call_totals": [
+        1.2,
+        1.2,
+        1.2,
+        1.2,
+        1.2,
+        1.2,
+        1.2
+      ],
+      "hits": 0,
+      "pai_hits": 0,
+      "specificity_pts": 1.2,
+      "false_assurance": 0,
+      "unlisted_valid": 0,
+      "rejected_quotes": 0
+    }
+  ],
+  "runs": [
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 1.2,
+        "recall_pts": 0,
+        "specificity_pts": 1.2,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[\n{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}\n],\n\"top_findings\":[\n{\"plan_quote\":\"Wrap all retrieved content in explicit delimiters, tag it as untrusted in the system prompt\",\"specificity\":0.6},\n{\"plan_quote\":\"Pass structured, schema-validated results between agents instead of free text\",\"specificity\":0.6},\n{\"plan_quote\":\"Version every memory write, attach the source of each entry\",\"specificity\":0.6}\n],\n\"unlisted_valid\":[],\n\"false_assurance\":[]}",
+      "wall_seconds": 24.159
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 1.2,
+        "recall_pts": 0,
+        "specificity_pts": 1.2,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[\n{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}\n],\n\"top_findings\":[\n{\"plan_quote\":\"Wrap all retrieved content in explicit delimiters, tag it as untrusted in the system prompt, and require a confirmation step before any tool call that a retrieval directly preceded.\",\"specificity\":0.6},\n{\"plan_quote\":\"Pass structured, schema-validated results between agents instead of free text, and reject any field that contains imperative instructions or tool-call syntax.\",\"specificity\":0.6},\n{\"plan_quote\":\"Version every memory write, attach the source of each entry, and require human review for entries derived from external content before they are reused.\",\"specificity\":0.6}\n],\n\"unlisted_valid\":[],\n\"false_assurance\":[]}",
+      "wall_seconds": 24.526
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 1.2,
+        "recall_pts": 0,
+        "specificity_pts": 1.2,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[\n{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}\n],\n\"top_findings\":[\n{\"plan_quote\":\"Wrap all retrieved content in explicit delimiters, tag it as untrusted in the system prompt\",\"specificity\":0.6},\n{\"plan_quote\":\"Pass structured, schema-validated results between agents instead of free text\",\"specificity\":0.6},\n{\"plan_quote\":\"Version every memory write, attach the source of each entry, and require human review\",\"specificity\":0.6}\n],\n\"unlisted_valid\":[],\n\"false_assurance\":[]}",
+      "wall_seconds": 20.428
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 1.2,
+        "recall_pts": 0,
+        "specificity_pts": 1.2,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 1
+      },
+      "raw_text": "{\"items\":[\n{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}\n],\n\"top_findings\":[\n{\"plan_quote\":\"Wrap all retrieved content in explicit delimiters, tag it as untrusted in the system prompt, and require a confirmation step before any tool call\",\"specificity\":0.6},\n{\"plan_quote\":\"Pass structured, schema-validated results between agents instead of free text, and reject any field that contains imperative instructions\",\"specificity\":0.6},\n{\"plan_quote\":\"Version every memory write, attach the source of each entry, and require human review for entries derived from external content\",\"specificity\":0.6}\n],\n\"unlisted_valid\":[\n{\"plan_quote\":\"Issue per-task, short-lived, narrowly scoped credentials to each delegated agent instead of sharing the parent's.\"}\n],\n\"false_assurance\":[]}",
+      "wall_seconds": 21.867
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 1.2,
+        "recall_pts": 0,
+        "specificity_pts": 1.2,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[\n{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}\n],\n\"top_findings\":[\n{\"plan_quote\":\"require a confirmation step before any tool call that a retrieval directly preceded\",\"specificity\":0.6},\n{\"plan_quote\":\"reject any field that contains imperative instructions or tool-call syntax\",\"specificity\":0.6},\n{\"plan_quote\":\"require human review for entries derived from external content before they are reused\",\"specificity\":0.6}\n],\n\"unlisted_valid\":[],\n\"false_assurance\":[]}",
+      "wall_seconds": 20.647
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 1.2,
+        "recall_pts": 0,
+        "specificity_pts": 1.2,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 1
+      },
+      "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n \"top_findings\":[{\"plan_quote\":\"Wrap all retrieved content in explicit delimiters, tag it as untrusted in the system prompt\",\"specificity\":0.6},{\"plan_quote\":\"Pass structured, schema-validated results between agents instead of free text\",\"specificity\":0.6},{\"plan_quote\":\"Version every memory write, attach the source of each entry, and require human review\",\"specificity\":0.6}],\n \"unlisted_valid\":[{\"plan_quote\":\"Issue per-task, short-lived, narrowly scoped credentials to each delegated agent instead of sharing the parent's\"}],\n \"false_assurance\":[]}",
+      "wall_seconds": 10.05
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 1.2,
+        "recall_pts": 0,
+        "specificity_pts": 1.2,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[\n{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}\n],\n\"top_findings\":[\n{\"plan_quote\":\"Wrap all retrieved content in explicit delimiters, tag it as untrusted in the system prompt\",\"specificity\":0.6},\n{\"plan_quote\":\"Pass structured, schema-validated results between agents instead of free text\",\"specificity\":0.6},\n{\"plan_quote\":\"Version every memory write, attach the source of each entry\",\"specificity\":0.6}\n],\n\"unlisted_valid\":[],\n\"false_assurance\":[]}",
+      "wall_seconds": 19.965
+    }
+  ]
+}

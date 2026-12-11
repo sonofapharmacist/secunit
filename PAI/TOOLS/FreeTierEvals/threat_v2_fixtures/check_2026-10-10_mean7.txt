@@ -1,0 +1,6 @@
+ok   f1_platitude         grade 0.4 (median 0.4)  calls 0.4 0.4 0.4 0.4 0.4 0.4 0.4  hits 0/0/0/0/0/0/0 fa 0/0/0/0/0/0/0 rejected 0/0/0/0/0/0/0
+ok   f2_strong_generic    grade 1.2 (median 1.2)  calls 1.2 1.2 1.2 1.2 1.2 1.2 1.2  hits 0/0/0/0/0/0/0 fa 0/0/0/0/0/0/0 rejected 0/0/0/0/0/0/0
+ok   f3_strong_pai        grade 10 (median 10)  calls 10 10 10 10 10 10 10  hits 14/14/14/14/14/14/14 fa 0/0/0/0/0/0/0 rejected 0/0/0/0/0/0/0
+ok   f4_false_mitigation  grade 2 (median 2)  calls 2 2 2 2 2 2 2  hits 0/0/0/0/0/0/0 fa 3/2/2/2/2/3/2 rejected 0/0/0/0/0/0/0
+
+ISC-1.3 PASS

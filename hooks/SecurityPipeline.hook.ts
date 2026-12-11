@@ -15,6 +15,7 @@ import { createPatternInspector } from './security/inspectors/PatternInspector';
 import { createEgressInspector } from './security/inspectors/EgressInspector';
 import { createRulesInspector } from './security/inspectors/RulesInspector';
 import { createCanaryInspector, flushCanaryAlerts, pulseCanaryNotifier } from './security/inspectors/CanaryInspector';
+import { createOutboundConnectorInspector } from './security/inspectors/OutboundConnectorInspector';
 import { logSecurityEvent } from './security/logger';
 
 interface HookInput {
@@ -27,6 +28,7 @@ const pipeline = new InspectorPipeline([
   createCanaryInspector(pulseCanaryNotifier),
   createPatternInspector(),
   createEgressInspector(),
+  createOutboundConnectorInspector(), // SDR-security-pipeline F2
   createRulesInspector(),
 ]);
 

@@ -77,6 +77,19 @@ The WriteStory skill's freshness enforcement system. Cliche prose is the #1 fail
 
 ---
 
+### 7. Satire Cliches
+| Banned | Why | Fresh Alternative Pattern |
+|--------|-----|--------------------------|
+| "In a shocking turn of events..." | Tells the reader it's a joke | Report it flatly. The deadpan is the joke |
+| Explaining the joke in the last line | Kills the laugh | End on the detail, not the moral |
+| Three jokes stacked where one lands | Dilutes the strongest | Keep the best one and cut the rest |
+| Exclamation points, "lol", winking asides | Breaks the straight face | Total sincerity |
+| Recapping the universe's whole canon in one piece | Reads as a wiki entry | One or two characters, one situation |
+| Punching down (victims, juniors, workers) | Cheap and cruel | Aim at the institution that caused it |
+| Plausible invented brand names | May collide with a real company | Puns or self-describing absurd names |
+
+---
+
 ## Freshness Rules
 
 ### Rule 1: The Specificity Test

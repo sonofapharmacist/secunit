@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { aggregate, compareTable, SCORERS, re, type ResultRow, combine } from "./workload_bench";
+import { aggregate, compareTable, selectRuns, SCORERS, re, type ResultRow, combine } from "./workload_bench";
 
 function row(case_id: string, rep: number, pass: boolean, model = "flash38", use_case = "uc"): ResultRow {
   return { run_id: "t", ts: "", model, use_case, case_id, rep, det_score: 1, rubric_score: 1, composite: pass ? 1 : 0,
@@ -59,4 +59,14 @@ test("judge failure never becomes a pass (no renormalizing to deterministic-only
   expect(combine(cfg, { "0:x": 1 }, null, true).pass).toBe(false);   // judge expected, missing
   expect(combine(cfg, { "0:x": 1 }, null, false).pass).toBe(true);   // --no-judge smoke mode
   expect(combine(cfg, { "0:x": 1 }, 0.5, true).pass).toBe(true);     // 0.4 + 0.3 = 0.7
+});
+
+test("selectRuns: each (model, use_case) comes whole from the last listed run, never pooled", () => {
+  const r = (run_id: string, model: string, use_case: string) => ({ run_id, model, use_case });
+  const rows = [r("A", "flash", "x"), r("A", "flash", "x"), r("A", "flash", "y"), r("B", "flash", "x"), r("B", "haiku", "x"), r("C", "flash", "x")];
+  const { rows: out, picked } = selectRuns(rows, ["A", "B"]);
+  expect(out.filter((o) => o.model === "flash" && o.use_case === "x").map((o) => o.run_id)).toEqual(["B"]); // B overrides A, A's 2 reps dropped
+  expect(picked.get("flash\ty")).toBe("A"); // only A has it
+  expect(picked.get("haiku\tx")).toBe("B");
+  expect(out.some((o) => o.run_id === "C")).toBe(false); // unlisted run excluded
 });

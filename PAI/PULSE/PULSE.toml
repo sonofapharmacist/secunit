@@ -69,16 +69,20 @@ enabled = true
 # your-inference-host is free/local so there's no cost pressure to keep this tight — 2026-07-08, after
 # the 60s default (spawnScript's fallback, this job never set its own) silently SIGTERM'd
 # every run for a week and tripped the 3-failure circuit breaker.
+# Disabled 2026-10-15: the review now runs at 00:00 as step 1 of the night-lane chain
+# (NightLane.ts night: review → planner → lane), targets in USER/Config/night-lane.yaml review_repos.
+# Re-enable this (and pass --no-review to the chain) to run it standalone again.
 [[job]]
 name = "nightly-code-review"
 schedule = "23 4 * * *"
 type = "script"
 command = "bun run ../TOOLS/NightlyCodeReview.ts --repo ${HOME}/.claude --label pai-config"
 output = "log"
-enabled = true
+enabled = false
 timeout_ms = 1800000
 
-# Weekly Flash regression canary — workload bench, 6 use cases x 10 cases x 1 rep (~60 jailed
+# Weekly agy regression canary (name kept for state continuity; subject is agyhydrogen since
+# 2026-12-06, when agy dropped gemini-3.8-flash) — workload bench, 6 use cases x 10 cases x 1 rep (~60 jailed
 # agy calls + ~60 Haiku judge calls). Sunday 03:00 so it stays clear of the weekday TLDR run
 # that shares the AI Pro quota (a full 5-rep run is ~300 calls, near the ~266-call ceiling).
 # Exit 1 + Pulse notify if any use case drops below USER/Evals/WorkloadBench/canary-floors.yaml.
@@ -87,7 +91,7 @@ timeout_ms = 1800000
 name = "workload-bench-flash-canary"
 schedule = "0 3 * * 0"
 type = "script"
-command = "bun run ../TOOLS/FreeTierEvals/workload_bench.ts --model agyflash38 --reps 1 --use-cases code-review-diff,isa-criteria-authoring,knowledge-note-synthesis,prompt-classify-mode-tier,threat-model-design,tldr-categorize --threshold-file ../USER/Evals/WorkloadBench/canary-floors.yaml"
+command = "bun run ../TOOLS/FreeTierEvals/workload_bench.ts --model agyhydrogen --reps 1 --use-cases code-review-diff,isa-criteria-authoring,knowledge-note-synthesis,prompt-classify-mode-tier,threat-model-design,tldr-categorize --threshold-file ../USER/Evals/WorkloadBench/canary-floors.yaml"
 output = "log"
 enabled = true
 timeout_ms = 3600000
@@ -133,7 +137,8 @@ schedule = "*/5 * * * *"
 type = "script"
 command = "bun run checks/airgradient-poll.ts"
 output = "log"
-enabled = true
+# Disabled 2026-10-04: AIRGRADIENT_TOKEN was never set, so every run (288/day) only logged a skip.
+enabled = false
 
 # Anthropic cost observability — appends JSONL ledger every hour, voice-alerts
 # on leak regressions (new API-billing call sites, API spend > $5/mo, sub >95%).
@@ -154,7 +159,11 @@ type = "claude"
 prompt = "Run learning consolidation: execute `bun run ~/.claude/PAI/TOOLS/SessionHarvester.ts --recent 20` then `bun run ~/.claude/PAI/TOOLS/LearningPatternSynthesis.ts --week`. Summarize what was learned and any patterns found."
 model = "sonnet"
 output = "log"
-enabled = true
+# Disabled 2026-10-04 (GP). It hasn't done real work since 2026-07-12: SessionHarvester
+# duplicates the hooks, SYNTHESIS/ is never read, and its input (implicit ratings) was
+# retired on 10-02. It also ran unattended with claude.ai connectors attached, Gmail
+# included (SDR-night-watch "Other remarks").
+enabled = false
 
 # ── DA Subsystem Jobs ──
 
@@ -221,6 +230,43 @@ type = "script"
 command = "bun run checks/notify-selftest.ts"
 output = "log"
 enabled = true
+timeout_ms = 60000
+
+# Night Watch — verified "what happened overnight" brief on the local 80B; facts and severity are
+# code, the model only phrases, code verifies every bullet. Writes MEMORY/STATE/night-watch/<date>.json,
+# which morning-digest renders. No notifier. ISA: MEMORY/WORK/20261003-215153_ubullm-night-shift-build (F1).
+[[job]]
+name = "night-watch"
+schedule = "45 6 * * *"
+type = "script"
+command = "bun run ../TOOLS/NightWatch.ts"
+output = "log"
+enabled = false
+timeout_ms = 300000
+
+# Nudge — one grounded next step for the most-stalled open ISA (TELOS C0). Writes
+# MEMORY/STATE/nudge/<date>.json for morning-digest. Hit rate: `bun ../TOOLS/Nudge.ts --hits`. (F2)
+[[job]]
+name = "nudge"
+schedule = "50 6 * * *"
+type = "script"
+command = "bun run ../TOOLS/Nudge.ts"
+output = "log"
+enabled = true
+timeout_ms = 400000
+
+# Night lane (2026-10-14, GP-approved; chain 2026-10-15): from 00:00, strictly in order: nightly code review
+# (prod still up), planner (Sonnet drafts + proves tasks from new findings), then Qwen3.8-27B overnight
+# test-gated coding on your-inference-host until 04:00. `start` only spawns the detached chain (Pulse runs jobs sequentially).
+# It evicts prod; a dead-man timer on your-inference-host restores it at 04:15 if the run dies. Results: MEMORY/STATE/
+# night-lane/<date>.json -> morning-digest. Design: MEMORY/WORK/20261014-night-lane/DESIGN.md
+[[job]]
+name = "night-lane"
+schedule = "0 0 * * *"
+type = "script"
+command = "bun run ../TOOLS/NightLane/NightLane.ts start"
+output = "log"
+enabled = false
 timeout_ms = 60000
 
 # Morning digest — last 24h of alerts, review tally, failing jobs, disk, doc drift, results.

@@ -221,3 +221,18 @@ describe("alertsForRun (alerting ISA ISC-22)", () => {
     expect(a.message.length).toBeLessThanOrEqual(500)
   })
 })
+
+describe("duplicate with no valid canonical row (finding 571872ad)", () => {
+  test("a dangling duplicate is not counted as a sighting; the report is a new row", () => {
+    const dangling = row({ id: "d", status: "duplicate", related_id: "gone" })
+    const { queue, outcomes } = applyIncoming([dangling], "r", [inc({ matches: "d" })], T1)
+    expect(outcomes[0].kind).toBe("new")
+    expect(queue.find((f) => f.id === "d")!.times_seen).toBe(1)
+  })
+  test("a duplicate cycle is treated the same way", () => {
+    const a = row({ id: "a", status: "duplicate", related_id: "b" })
+    const b = row({ id: "b", status: "duplicate", related_id: "a" })
+    const { outcomes } = applyIncoming([a, b], "r", [inc({ matches: "a" })], T1)
+    expect(outcomes[0].kind).toBe("new")
+  })
+})

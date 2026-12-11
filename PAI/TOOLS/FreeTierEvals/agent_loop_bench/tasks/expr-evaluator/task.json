@@ -1,0 +1,4 @@
+{
+  "prompt": "Implement the expression evaluator specified in SPEC.md in src/expr.ts. Pay close attention to precedence, associativity, and the exact error positions the spec requires. Write thorough tests in tests/ and run `bun test` until everything passes.",
+  "hidden_tests": 8
+}

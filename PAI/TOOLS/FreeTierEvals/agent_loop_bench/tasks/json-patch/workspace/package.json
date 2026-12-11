@@ -1,0 +1,1 @@
+{ "name": "jsonpatch", "type": "module", "scripts": { "test": "bun test" } }

@@ -169,12 +169,12 @@ The PAI Observatory is the local observability UI -- a Next.js 15.5 static expor
 
 ### Security Page (`/security`)
 
-The security page provides full management of the PAI security system through four tabs:
+The security page is a read-only view of the PAI security system (editing was removed 2026-10-04; policy changes go through git). Four tabs:
 
 | Tab | Function |
 |-----|----------|
-| **Policy** | Edit `PATTERNS.yaml` -- blocked/alert/trusted commands, path protection tiers |
-| **Rules** | Edit `SECURITY_RULES.md` -- natural language BLOCK/ALLOW rules, currently disabled (saved via `POST /api/security/rules`) |
+| **Policy** | View `PATTERNS.yaml`: blocked/alert/trusted commands, path protection tiers |
+| **Rules** | View `SECURITY_RULES.md`: natural-language BLOCK/ALLOW rules, currently disabled |
 | **Events** | Recent security events from `MEMORY/SECURITY/YYYY/MM/` |
 | **Hooks** | Hook health status with expandable descriptions |
 
@@ -215,8 +215,6 @@ All endpoints served by the Pulse daemon's observability module (`Observability/
 | Endpoint | Method | Purpose | Source |
 |----------|--------|---------|--------|
 | `/api/security` | GET | Combined: PATTERNS.yaml + SECURITY_RULES.md + events + hooks + PromptInspector patterns | observability |
-| `/api/security/patterns` | POST | Mutate PATTERNS.yaml (add/remove/edit patterns and paths) | observability |
-| `/api/security/rules` | POST | Save SECURITY_RULES.md content | observability |
 | `/api/security/hooks-detail` | GET | Hook descriptions, events, blocking capability | observability |
 
 **Knowledge**
@@ -310,6 +308,14 @@ Readers (both use identical mapping)
 **Loud-fail:** `algorithm-watcher.ts` emits `console.error` on missing work.json at startup; `/api/algorithm` returns HTTP 503 with the resolved path. `ToolActivityTracker.hook.ts` logs exceptions via `console.error` so a silently-broken tracker shows up in session logs.
 
 **Self-healing:** Both readers use `Math.max(updatedAt, lastToolActivity)` for the activity signal, so a fresh user prompt revives a stale session even if the tool-activity tracker is down.
+
+## Model tier monitoring (post-deploy)
+
+Moved from global CLAUDE.md, 2026-12-10.
+
+- **Tier B, fail-safe rate:** `jq 'select(.source=="fail-safe")' ~/.claude/PAI/MEMORY/OBSERVABILITY/prompt-processing.jsonl | wc -l`. Tripwire: more than 3 in a session, or more than 5% in a week, means revert `level:'fast'` to `'standard'`.
+- **Tier D, model distribution:** `jq -r 'select(.timestamp>"2026-05-04")|.model_selected//"unset"' ~/.claude/PAI/MEMORY/OBSERVABILITY/prompt-processing.jsonl | sort | uniq -c`
+- **Tier C:** flag any response that felt shallow or off, then check it against that session's `prompt-processing.jsonl`.
 
 ## See Also
 

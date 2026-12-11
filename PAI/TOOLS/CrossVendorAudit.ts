@@ -3,10 +3,11 @@
  * CrossVendorAudit.ts — Cato's audit tool
  *
  * Bundles ISA + artifacts + tool-activity tail + Advisor verdict, pipes to
- * codex exec (GPT-5.5 read-only — gpt-5.4 was removed from the ChatGPT-account
- * model manifest at some point after 2026-06-17, confirmed absent via a live
- * `codex exec --model gpt-5.4` HTTP 400 on 2026-08-08; gpt-5.5 is the only
- * frontier slug currently served), parses JSON response, appends to
+ * codex exec (gpt-5.6-terra read-only). A live probe on 2026-12-10 showed
+ * ChatGPT-account codex rejecting gpt-5.4, gpt-5.5, gpt-5.6-sol and every gpt-6
+ * tier with HTTP 400; only gpt-5.6-luna and gpt-5.6-terra are served, and Terra
+ * is the stronger of the two. When codex fails, the audit falls back to OpenRouter
+ * openai/gpt-5.4. The tool parses the JSON response, appends to
  * MEMORY/VERIFICATION/cato-findings.jsonl, emits parsed JSON to stdout.
  *
  * Usage:
@@ -218,7 +219,7 @@ function invokeCodex(bundle: string): Promise<{ stdout: string; stderr: string; 
   return new Promise((resolvePromise) => {
     const proc = spawn(
       CODEX_BIN,
-      ["exec", "--sandbox", "read-only", "--model", "gpt-5.5", "-"],
+      ["exec", "--sandbox", "read-only", "--model", "gpt-5.6-terra", "-"],
       { stdio: ["pipe", "pipe", "pipe"] }
     );
     let stdout = "";

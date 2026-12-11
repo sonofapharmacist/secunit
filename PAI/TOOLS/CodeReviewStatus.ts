@@ -3,6 +3,10 @@
  * CodeReviewStatus — one-command check on the nightly-code-review cron job
  *
  * Why this exists:
+ *   2026-12-08: the standalone Pulse job was disabled 2026-10-15 (the review became step 1 of the
+ *   night-lane chain), so its frozen Pulse state read "last run 54d ago" while the review ran nightly.
+ *   Last-run now comes from MEMORY/STATE/code-review-runs.json, stamped by NightlyCodeReview itself;
+ *   Pulse health is shown for whichever job launches it (night-lane, or nightly-code-review if enabled).
  *   2026-07-08: nightly-code-review silently skipped for 8 days after tripping
  *   Pulse's 3-failure circuit breaker (spawnScript's 60s default timeout killed
  *   a job whose real work takes up to ~840s). There was no single command to
@@ -14,12 +18,18 @@
  *   bun PAI/TOOLS/CodeReviewStatus.ts --repo pai-config
  */
 
+import { existsSync, readFileSync } from "fs"
 import { join } from "path"
 import { loadQueue } from "./lib/review-queue"
 
 const PULSE_BASE = process.env.PULSE_URL ?? "http://localhost:31337"
 const QUEUE_PATH = join(process.env.HOME ?? "", ".claude", "PAI", "MEMORY", "STATE", "code-review-queue.jsonl")
+const RUNS_PATH = join(process.env.HOME ?? "", ".claude", "PAI", "MEMORY", "STATE", "code-review-runs.json")
 const SUPPRESSED_WINDOW_DAYS = 7
+/** A nightly job older than this missed at least one night. */
+const STALE_MS = 36 * 3_600_000
+/** Jobs that can launch the review, in preference order. */
+const LAUNCHERS = ["night-lane", "nightly-code-review"]
 
 interface Finding {
   id: string
@@ -68,16 +78,26 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  const job = health.subsystems.cron.jobs.find((j) => j.name === "nightly-code-review")
-  if (!job) {
-    console.error("nightly-code-review job not found in Pulse's cron state — check PULSE.toml")
-    process.exit(1)
+  console.log("=== nightly code review ===")
+  // Last run per repo, as the review itself recorded it.
+  let runs: Record<string, { at: string; exit: number }> = {}
+  try { if (existsSync(RUNS_PATH)) runs = JSON.parse(readFileSync(RUNS_PATH, "utf-8")) } catch { /* reported below as no stamps */ }
+  const labels = Object.keys(runs).filter((l) => !repoFilter || l === repoFilter).sort()
+  if (labels.length === 0) console.log(`Last run:   no run stamp${repoFilter ? ` for ${repoFilter}` : ""} in ${RUNS_PATH}`)
+  for (const l of labels) {
+    const ago = Date.now() - Date.parse(runs[l].at)
+    const flags = [runs[l].exit !== 0 ? `⚠ exit ${runs[l].exit}` : "", ago > STALE_MS ? "⚠ STALE — missed a night" : ""].filter(Boolean).join("  ")
+    console.log(`Last run:   ${l.padEnd(12)} ${fmtAgo(ago)} (${runs[l].at}), exit ${runs[l].exit}${flags ? `  ${flags}` : ""}`)
   }
 
-  console.log("=== nightly-code-review ===")
-  console.log(`Last run:   ${fmtAgo(job.agoMs)} (${job.lastRun})`)
-  console.log(`Result:     ${job.result}`)
-  console.log(`Failures:   ${job.failures}${job.failures >= 3 ? "  ⚠ CIRCUIT BREAKER TRIPPED — job is being skipped" : ""}`)
+  // The Pulse job that launches it. A disabled job keeps its last state forever, so skip stale ones.
+  const jobs = health.subsystems.cron.jobs
+  const launcher = LAUNCHERS.map((n) => jobs.find((j) => j.name === n)).find((j) => j && j.agoMs < STALE_MS)
+  if (!launcher) {
+    console.log(`Launcher:   ⚠ none of ${LAUNCHERS.join(", ")} ran in the last 36h — check PULSE.toml`)
+  } else {
+    console.log(`Launcher:   ${launcher.name} (Pulse) ${fmtAgo(launcher.agoMs)}, ${launcher.result}, failures ${launcher.failures}${launcher.failures >= 3 ? "  ⚠ CIRCUIT BREAKER TRIPPED — job is being skipped" : ""}`)
+  }
 
   const queueUrl = repoFilter ? `${PULSE_BASE}/api/code-review/queue/${repoFilter}` : `${PULSE_BASE}/api/code-review/queue`
   let findings: Finding[]

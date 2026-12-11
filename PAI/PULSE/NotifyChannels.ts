@@ -158,6 +158,13 @@ const WSL_TOAST = [
   "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($t))",
 ].join("; ")
 
+/** `--` ends option parsing: alert text that starts with "-" would otherwise be read
+ * as a notify-send flag ("Unknown option") and the alert dropped (finding 60717171). */
+export function notifySendArgs(severity: Severity, title: string, message: string): string[] {
+  const urgency = severity === "P0" ? "critical" : severity === "P1" ? "normal" : "low"
+  return ["-u", urgency, "-a", "PAI", "--", title, message]
+}
+
 export function desktopChannel(kind: DesktopKind): Channel | null {
   if (kind === "none") return null
   return {
@@ -170,8 +177,7 @@ export function desktopChannel(kind: DesktopKind): Channel | null {
         return run("/usr/bin/osascript", ["-e", script])
       }
       if (kind === "linux-desktop") {
-        const urgency = alert.severity === "P0" ? "critical" : alert.severity === "P1" ? "normal" : "low"
-        return run("notify-send", ["-u", urgency, "-a", "PAI", title, alert.message])
+        return run("notify-send", notifySendArgs(alert.severity, title, alert.message))
       }
       const env = {
         ...process.env,

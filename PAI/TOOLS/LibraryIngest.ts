@@ -74,7 +74,12 @@ const TITLE_WORD = /^(a|an|the|of|and|or|for|to|in|on|with|is|are|your|our|my|gu
 // either a comma (covers "Last, First" and multi-author lists like "Mike
 // Chapple, David Seidl") or every word is capitalized/initials with no
 // lowercase title-words and no digits, 1-4 words per comma/& separated name.
-function looksLikeAuthor(segment: string): boolean {
+const ET_AL = /\s*\bet\.?\s*al\.?$/i;
+// " and " is deliberately not a name joiner: "Tom Rath and Donald O. Clifton"
+// is shaped exactly like "Network Exploration and Security Auditing".
+
+export function looksLikeAuthor(segment: string): boolean {
+  segment = segment.replace(ET_AL, "");
   if (/\d/.test(segment)) return false;
   // A colon is a title/subtitle delimiter ("Dune: Messiah"), never appears in
   // an author name — reject before it can masquerade as a 2-word name.
@@ -93,7 +98,8 @@ function looksLikeAuthor(segment: string): boolean {
   // Without a comma, require <=4 words total (allows initials like "Paul S.
   // A. Kemp") so plain phrases like "The Old Republic" (already excluded by
   // the title-word check via "the") don't slip through on word-count alone.
-  if (!hasComma) {
+  // A multi-name "&" list is already capped per name above.
+  if (!hasComma && !segment.includes("&")) {
     const totalWords = segment.trim().split(/\s+/).filter(Boolean).length;
     return totalWords <= 4;
   }
@@ -101,6 +107,13 @@ function looksLikeAuthor(segment: string): boolean {
 }
 
 function normalizeAuthor(segment: string): string {
+  const etAl = ET_AL.test(segment);
+  segment = segment.replace(ET_AL, "").trim();
+  const out = normalizeNames(segment);
+  return etAl ? `${out} et al.` : out;
+}
+
+function normalizeNames(segment: string): string {
   // If the whole segment (before any "&" split) is a plain comma list with
   // no "&" — e.g. "Mike Chapple, David Seidl" — each comma-part is already
   // a full "First Last" name, so just join with " & " as-is.
@@ -121,7 +134,7 @@ function normalizeAuthor(segment: string): string {
     .join(" & ");
 }
 
-function cleanMeta(sourcePath: string): { title: string; author: string } {
+export function cleanMeta(sourcePath: string): { title: string; author: string } {
   let s = basename(sourcePath, extname(sourcePath));
 
   // Strip ISBN-like numbers in parentheses
@@ -130,6 +143,10 @@ function cleanMeta(sourcePath: string): { title: string; author: string } {
   // distinct from the bare year-prefix strip below, which only matches a
   // *leading* unparenthesized year.
   s = s.replace(/\s*\((?:19|20)\d{2}\)/g, "");
+  // Publisher-and-year parentheticals ("(Harper Collins, 1991)") and format or
+  // release tags ("(EPUB)", "(v5.0)", "(Retail)") are never part of a title.
+  s = s.replace(/\s*\([^()]*,\s*(?:19|20)\d{2}\)/g, "");
+  s = s.replace(/\s*\((?:epub|pdf|mobi|azw3|retail|packt|apress|wiley|o.?reilly(?: media)?|no starch(?: press)?|v\d+(?:\.\d+)*)\)/gi, "");
   // Strip explicit ISBN markers like "(ISBN 0470458534)" / "(ISBN - 0470591005)"
   s = s.replace(/\(ISBN[\s-]*\d+\)/gi, "");
   // Strip page-count markers like "(914pgs)"
@@ -160,7 +177,9 @@ function cleanMeta(sourcePath: string): { title: string; author: string } {
   // title punctuation, not the " - " author/title separator. Restricted to
   // letters-only on both sides so alphanumeric codes like "SY0-601" or
   // "IQ4-XS" (common in this library's tech/cert filenames) are untouched.
-  s = s.replace(/(?<=[a-zA-Z])-(?=[a-zA-Z])/g, (m, offset, str) => {
+  // Only whole-slug names qualify: in a spaced filename a hyphen is a compound
+  // word ("Step-by-Step", "Data-Centric") and must survive.
+  if (!/\s/.test(s)) s = s.replace(/(?<=[a-zA-Z])-(?=[a-zA-Z])/g, (m, offset, str) => {
     // Skip if either adjacent "word" (run back/forward to whitespace or
     // string edge) contains a digit anywhere — that marks it as a code.
     const before = str.slice(0, offset).match(/[^\s-]*$/)?.[0] ?? "";
@@ -174,7 +193,14 @@ function cleanMeta(sourcePath: string): { title: string; author: string } {
   const parts = s.split(/\s+-\s+/).map((p) => p.trim()).filter(Boolean);
   let result: { author: string; title: string } | null = null;
 
-  if (parts.length >= 2) {
+  // An explicit "... by First Last" ending outranks segment-shape guessing: in
+  // "Domain-Driven Design - Tackling Complexity ... by Eric Evans" the first
+  // segment is name-shaped but the author is stated outright. Two+ words, so
+  // "Stand by Me" is not read as a byline.
+  const by = s.match(/^(.+?)\s+by\s+([A-Z][^\s-]*(?:\s+[A-Z][^\s-]*){1,3})$/);
+  if (by && looksLikeAuthor(by[2])) result = { author: normalizeAuthor(by[2]), title: by[1] };
+
+  if (!result && parts.length >= 2) {
     const first = parts[0];
     const last = parts[parts.length - 1];
     const middle = parts.slice(1, -1);
@@ -203,6 +229,10 @@ function cleanMeta(sourcePath: string): { title: string; author: string } {
       const lastHasComma = last.includes(",");
       const firstHasInitial = hasInitial(first);
       const lastHasInitial = hasInitial(last);
+      // One capitalized word is a weak author signal: mononym authors are rare,
+      // one-word subtitles ("Essays", "Scoundrels") are not.
+      const firstOneWord = !first.includes(" ");
+      const lastOneWord = !last.includes(" ");
       const preferFirst = firstHasComma && !lastHasComma
         ? true
         : lastHasComma && !firstHasComma
@@ -210,6 +240,10 @@ function cleanMeta(sourcePath: string): { title: string; author: string } {
         : firstHasInitial && !lastHasInitial
         ? true
         : lastHasInitial && !firstHasInitial
+        ? false
+        : lastOneWord && !firstOneWord
+        ? true
+        : firstOneWord && !lastOneWord
         ? false
         : first.split(/\s+/).length <= last.split(/\s+/).length;
       result = preferFirst
@@ -544,7 +578,7 @@ async function main(): Promise<void> {
   console.log(`Library notes: ${mdCount} files in ${LIBRARY_DIR}`);
 }
 
-main().catch((e) => {
+if (import.meta.main) main().catch((e) => {
   console.error(e);
   process.exit(1);
 });

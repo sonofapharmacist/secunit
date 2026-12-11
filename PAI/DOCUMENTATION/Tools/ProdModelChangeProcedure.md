@@ -79,7 +79,15 @@ degraded path — it will not show up in normal operation.
 ### 4. Systemd units on your-inference-host
 
 Prod is `llama-server.service` (:11434); fast tier is `llama-server-fast.service`
-(:11436). A model swap usually means editing the unit's `--model` path and flags.
+(:11436). Since 2026-10-20 the units read their binary and flags from user-owned files,
+so a swap needs no root and no `daemon-reload`:
+
+- Flags: `~/llama-units/prod.env` / `fast.env` (`LLAMA_ARGS=...`) — edit the `-m` path and flags there.
+- Binary: `~/llama-units/llama-server` is a symlink (to `/usr/local/bin/llama-server`); repoint it for a new build.
+- Apply: `sudo -n systemctl restart llama-server` (or `llama-server-fast`, or both) — on the NOPASSWD allow-list.
+
+Do not edit `/etc/systemd/system/llama-server*.service`; that needs GP's password and is
+only for structural changes (new `ExecStartPre`, dependencies), not model swaps.
 Record the flags in the routing-manifest `notes:` — they are load-bearing
 (e.g. `--spec-type draft-mtp` for the MTP drafter on the 9B).
 

@@ -23,6 +23,13 @@ export function changelogSection(changelog: string, version: string): string | n
 
 /** `owner/repo` from a GitHub remote URL (scp-style, ssh://, or https). Null if not GitHub. */
 export function githubRepoSlug(remote: string): string | null {
-  const m = remote.match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/)
+  // URI form (ssh://, https://, …): must start with a URL scheme followed by
+  // ://, then optional userinfo, host must be exactly github.com
+  // (case-insensitive), optional :port, then exactly two path segments plus an
+  // optional .git suffix / trailing slash.
+  const uri = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/\s@]+@)?github\.com(?::\d+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(remote)
+  // scp-style: user@github.com:owner/repo(.git) — no port in this form.
+  const scp = /^[^@\s/]+@github\.com:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(remote)
+  const m = uri ?? scp
   return m ? `${m[1]}/${m[2]}` : null
 }

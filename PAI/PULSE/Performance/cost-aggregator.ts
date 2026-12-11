@@ -30,6 +30,8 @@ const MODEL_PRICING: Record<string, { input: number; output: number; cacheWrite:
   "claude-sonnet-4-5-20250514": { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.30 },
   // Haiku 4.5
   "claude-haiku-4-5-20251001": { input: 0.80, output: 4, cacheWrite: 1.00, cacheRead: 0.08 },
+  // Haiku 5.5 (launch page 2026-10-07; prompts ≤100k — above that it's $0.50/$2.50)
+  "claude-haiku-5-5": { input: 0.10, output: 0.50, cacheWrite: 0.125, cacheRead: 0.01 },
 }
 
 function getPricing(model: string): { input: number; output: number; cacheWrite: number; cacheRead: number } {
@@ -38,6 +40,7 @@ function getPricing(model: string): { input: number; output: number; cacheWrite:
   // Fuzzy match: opus, sonnet, haiku
   const lower = model.toLowerCase()
   if (lower.includes("opus")) return MODEL_PRICING["claude-opus-4-6"]
+  if (lower.includes("haiku-5-5") || lower.includes("haiku-5.5")) return MODEL_PRICING["claude-haiku-5-5"]
   if (lower.includes("haiku")) return MODEL_PRICING["claude-haiku-4-5-20251001"]
   if (lower.includes("sonnet")) return MODEL_PRICING["claude-sonnet-4-6"]
   // Default to Sonnet pricing for unknown models

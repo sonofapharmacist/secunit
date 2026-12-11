@@ -4,7 +4,7 @@
  *
  * Containment (by construction, not by asking the model nicely):
  *   - No view of the real home: /home is tmpfs; ~/.claude, ~/code, keys, and the real agy state do not exist inside.
- *   - agy gets its OWN state dir (~/.local/share/agy-jail/state), seeded once with the OAuth token.
+ *   - agy gets its OWN state dir (~/.local/share/agy-jail/state), seeded with the OAuth token (re-seeded whenever the real one is newer).
  *     Its brain/scratch/history never touch the real ~/.gemini/antigravity-cli.
  *   - Config and settings are rewritten every call: empty permission allow-list, no trusted workspaces, no MCP servers.
  *   - Environment cleared (--clearenv): no API keys leak in via env.
@@ -18,7 +18,7 @@
  * marks the call a violation. Headless agy auto-denies tools but still exits 0, so exit code alone lies.
  *
  * Usage:
- *   bun AgyJail.ts --prompt "..." [--system-file f] [--model gemini-3.8-flash-medium (default: GP's agy settings model)] [--timeout 300] [--json]
+ *   bun AgyJail.ts --prompt "..." [--system-file f] [--model gemini-4-hydrogen-medium (default: GP's agy settings model)] [--timeout 300] [--json]
  *   echo "prompt" | bun AgyJail.ts [--json]
  * Exit: 0 clean · 4 tool-use violation · 2 harness error (no answer, timeout, missing transcript)
  */
@@ -125,15 +125,28 @@ function syncAgyBinary() {
   renameSync(tmp, AGY_BIN);
 }
 
+/**
+ * Re-seed the jail's OAuth token whenever GP's real one is newer. Seeding only when the jail had
+ * none let a dead jail copy persist forever ("You are not logged into Antigravity", 2026-11-08).
+ * The copy carries the real file's mtime, so a refresh agy does inside the jail (newer mtime)
+ * is kept until the real token changes again. tmp + rename because in uid mode agy owns the
+ * existing file 0600; replacing it needs write on the dir, which is ours.
+ */
+function syncOauthToken() {
+  const real = join(REAL_STATE, "antigravity-oauth-token");
+  if (!existsSync(real)) throw new Error(`no agy login found at ${real} — run 'agy' once to sign in`);
+  const token = join(JAIL_STATE, "antigravity-oauth-token");
+  const src = statSync(real);
+  if (existsSync(token) && statSync(token).mtimeMs >= src.mtimeMs) return;
+  const tmp = `${token}.tmp-${process.pid}`;
+  copyFileSync(real, tmp); chmodSync(tmp, FILE_MODE); utimesSync(tmp, src.atime, src.mtime);
+  renameSync(tmp, token);
+}
+
 function prepareJail() {
   syncAgyBinary();
   for (const d of [JAIL_STATE, JAIL_CONFIG, join(JAIL_CONFIG, "projects"), JAIL_WORK, VIOLATIONS_DIR]) mkdirSync(d, { recursive: true, mode: UID_MODE ? 0o777 : 0o700 });
-  const token = join(JAIL_STATE, "antigravity-oauth-token");
-  if (!existsSync(token)) {
-    const real = join(REAL_STATE, "antigravity-oauth-token");
-    if (!existsSync(real)) throw new Error(`no agy login found at ${real} — run 'agy' once to sign in`);
-    copyFileSync(real, token); chmodSync(token, FILE_MODE);
-  }
+  syncOauthToken();
   // Rewritten every call so anything agy did to its own permissions last time is undone.
   const locked = { permissions: { allow: [] }, trustedWorkspaces: [] };
   // Carry only the model choice over from GP's real agy settings; everything else stays locked.
@@ -202,7 +215,10 @@ export async function runJailed(prompt: string, opts: { model?: string; timeoutS
     if (TRUNCATION_MARK.test(text)) return fail("agy answer contains a transcript truncation marker", { session, in_tokens, out_tokens });
     const violation = tool_calls.length > 0 || readdirSync(work).length > 0;
     if (violation) {
-      try { copyFileSync(tpath, join(VIOLATIONS_DIR, `${new Date().toISOString().replace(/[:.]/g, "-")}_${session}.jsonl`)); }
+      // session comes from agy's own output; reduce it to filename-safe characters so a "/"
+      // or ".." in it cannot write outside VIOLATIONS_DIR (finding 442a24f8).
+      const safeSession = String(session).replace(/[^A-Za-z0-9_-]/g, "_");
+      try { copyFileSync(tpath, join(VIOLATIONS_DIR, `${new Date().toISOString().replace(/[:.]/g, "-")}_${safeSession}.jsonl`)); }
       catch (e) { console.error(`[AgyJail] could not archive violation transcript ${session}: ${e}`); }
     }
     const res: JailResult = { ok: !violation && text.length > 0, violation, text, model, session, tool_calls, steps: steps.length, in_tokens, out_tokens, duration_ms: Date.now() - t0 };
@@ -236,10 +252,15 @@ export interface ResearchResult extends JailResult { evidence: SearchEvidence[];
 export function researchEvidence(steps: TranscriptStep[], stepsDir: string): { evidence: SearchEvidence[]; disallowed: string[] } {
   const evidence: SearchEvidence[] = [];
   const disallowed: string[] = [];
+  // Each GENERIC result pairs with one call. Parallel calls in one planner step take
+  // successive results; reusing the first gave every call the same output (finding
+  // 4d07a782). Latent as of 2026-10-03: 0 of 723 stored transcripts had parallel calls.
+  const used = new Set<number>();
   for (let i = 0; i < steps.length; i++) {
     for (const t of steps[i].tool_calls ?? []) {
       if (!RESEARCH_TOOLS.has(t.name)) { disallowed.push(t.name); continue; }
-      const result = steps.slice(i + 1).find((s) => s.type === "GENERIC");
+      const result = steps.slice(i + 1).find((s) => s.type === "GENERIC" && !used.has(s.step_index));
+      if (result) used.add(result.step_index);
       if (!result || result.status !== "DONE") continue;
       const file = join(stepsDir, String(result.step_index), "output.txt");
       const onDisk = existsSync(file);

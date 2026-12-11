@@ -179,6 +179,10 @@ skills/SkillName/Tools/Utils/Helper.ts           # THREE levels - NO
 
 ---
 
+## Controls: infer first, flag second
+
+If a parameter can be inferred from context (content length, query complexity, active projects, model name, file type), infer it, and keep the flag only as an override. The user states the intent and the skill works out the mechanism. Example: Knowledge `--light` switches on automatically under 800 words. Ask this of every new control before you make it manual. (Moved from global CLAUDE.md, 2026-12-10.)
+
 ## Dynamic Loading Pattern (Large Skills)
 
 **For skills with SKILL.md > 100 lines:** Use dynamic loading to reduce context on skill invocation.

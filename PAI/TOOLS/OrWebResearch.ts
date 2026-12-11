@@ -15,14 +15,18 @@
  * Exit: 0 answer with ≥1 citation · 3 answer but no citations · 2 error
  */
 
+import { getSecret } from "./lib/secrets";
+
 const argv = process.argv.slice(2);
 const flag = (n: string) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 
-const prompt = flag("--prompt") ?? (await Bun.stdin.text());
+// Read stdin only when it is piped: on a terminal (`bun OrWebResearch.ts`, `--help`)
+// Bun.stdin.text() waits for EOF forever instead of printing usage (finding 025825bb).
+const prompt = argv.includes("--help") ? "" : flag("--prompt") ?? (process.stdin.isTTY ? "" : await Bun.stdin.text());
 const model = flag("--model") ?? "x-ai/grok-4.7";
 const maxResults = Number(flag("--max-results") ?? 3);
 const engine = flag("--engine") ?? "exa";
-const key = process.env.OPENROUTER_API_KEY;
+const key = getSecret("OPENROUTER_API_KEY", "api/openrouter");
 
 if (!prompt.trim()) { console.error("usage: OrWebResearch.ts --prompt '...' [--model m] [--max-results n] [--engine exa|native] [--json]"); process.exit(2); }
 if (!key) { console.error("OPENROUTER_API_KEY not set"); process.exit(2); }

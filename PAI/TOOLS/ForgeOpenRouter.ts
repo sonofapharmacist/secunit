@@ -2,10 +2,12 @@
 /**
  * ForgeOpenRouter.ts — OpenRouter fallback for Forge code generation tasks.
  * Forge's default path (via ForgeProgress, openai/gpt-5.4); also usable standalone with any OpenRouter model.
- * Pattern: identical SSE streaming to AnvilProgress.ts; reads OPENROUTER_API_KEY from env or ~/.claude/.env.
+ * Pattern: identical SSE streaming to AnvilProgress.ts; reads OPENROUTER_API_KEY from env, passage api/openrouter, or ~/.claude/.env.
  * Invocation: cat prompt.txt | bun ForgeOpenRouter.ts --slug <slug> [--model openai/gpt-5.4]
  */
 import { createWriteStream, type WriteStream } from "node:fs";
+import { finishReasonOf, streamVerdict } from "./lib/stream-verdict";
+import { getSecret } from "./lib/secrets";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
@@ -85,8 +87,8 @@ async function readPrompt(prompt: string | undefined): Promise<string> {
   return text;
 }
 async function readOpenRouterApiKey(home: string): Promise<string | null> {
-  const envKey = process.env.OPENROUTER_API_KEY;
-  if (typeof envKey === "string" && envKey.trim().length > 0) return envKey.trim();
+  const secret = getSecret("OPENROUTER_API_KEY", "api/openrouter");
+  if (secret) return secret;
   try {
     const text = await readFile(join(home, ".claude", ".env"), "utf8");
     for (const rawLine of text.split("\n")) {
@@ -208,7 +210,7 @@ function choiceDeltaContent(value: unknown): string | null {
   const content = delta.content;
   return typeof content === "string" && content.length > 0 ? content : null;
 }
-async function consumeSseEvent(event: string, writer: WriteStream, append: (content: string) => void): Promise<boolean> {
+async function consumeSseEvent(event: string, writer: WriteStream, append: (content: string) => void, onFinish: (reason: string) => void): Promise<boolean> {
   let sawDone = false;
   for (const line of event.split(/\r?\n/)) {
     if (!line.startsWith("data:")) continue;
@@ -220,31 +222,33 @@ async function consumeSseEvent(event: string, writer: WriteStream, append: (cont
     await writeLine(writer, `${JSON.stringify(parsed)}\n`);
     const content = choiceDeltaContent(parsed);
     if (content) append(content);
+    const finish = finishReasonOf(parsed);
+    if (finish) onFinish(finish);
   }
   return sawDone;
 }
-async function drainSseBuffer(buffer: string, writer: WriteStream, append: (content: string) => void): Promise<{ buffer: string; sawDone: boolean }> {
+async function drainSseBuffer(buffer: string, writer: WriteStream, append: (content: string) => void, onFinish: (reason: string) => void): Promise<{ buffer: string; sawDone: boolean }> {
   let remaining = buffer;
   while (true) {
     const boundary = nextBoundary(remaining);
     if (!boundary) return { buffer: remaining, sawDone: false };
     const event = remaining.slice(0, boundary.index);
     remaining = remaining.slice(boundary.index + boundary.length);
-    if (await consumeSseEvent(event, writer, append)) return { buffer: remaining, sawDone: true };
+    if (await consumeSseEvent(event, writer, append, onFinish)) return { buffer: remaining, sawDone: true };
   }
 }
-async function streamSse(body: ReadableStream<Uint8Array>, writer: WriteStream, append: (content: string) => void): Promise<boolean> {
+async function streamSse(body: ReadableStream<Uint8Array>, writer: WriteStream, append: (content: string) => void, onFinish: (reason: string) => void): Promise<boolean> {
   const reader = body.getReader(), decoder = new TextDecoder();
   let buffer = "", sawDone = false;
   while (!sawDone) {
     const result = await reader.read();
     if (result.done) break;
     buffer += decoder.decode(result.value, { stream: true });
-    const drained = await drainSseBuffer(buffer, writer, append);
+    const drained = await drainSseBuffer(buffer, writer, append, onFinish);
     buffer = drained.buffer; sawDone = drained.sawDone;
   }
   buffer += decoder.decode();
-  if (!sawDone && buffer.trim().length > 0) sawDone = await consumeSseEvent(buffer, writer, append);
+  if (!sawDone && buffer.trim().length > 0) sawDone = await consumeSseEvent(buffer, writer, append, onFinish);
   return sawDone;
 }
 async function runForge(args: Args, paths: Paths, apiKey: string, prompt: string): Promise<RunResult> {
@@ -257,11 +261,13 @@ async function runForge(args: Args, paths: Paths, apiKey: string, prompt: string
     if (!response.ok) { timeoutControl.clear(); cleanupPoller(); return { verdict: "error", accumulated, reason: `HTTP ${response.status} ${await readResponseBodyText(response, HTTP_ERROR_BODY_TIMEOUT_MS)}` }; }
     if (!response.body) return { verdict: "error", accumulated, reason: "response body missing" };
     stage = "stream";
-    const sawDone = await streamSse(response.body, writer, (content: string) => { accumulated += content; });
+    let finishReason: string | null = null;
+    const sawDone = await streamSse(response.body, writer, (content: string) => { accumulated += content; }, (reason: string) => { finishReason = reason; });
     if (state.timedOut) return { verdict: "timeout", accumulated, reason: `timed out after ${args.timeoutMs}ms` };
     if (state.interrupted) return { verdict: "error", accumulated, reason: "stream aborted: interrupted" };
-    if (sawDone || accumulated.length > 0) return { verdict: "success", accumulated };
-    return { verdict: "error", accumulated, reason: "stream ended without content" };
+    // Empty or truncated output is an error, not a clean result (lib/stream-verdict.ts).
+    const v = streamVerdict({ sawDone, accumulated, finishReason });
+    return v.verdict === "success" ? { verdict: "success", accumulated } : { verdict: "error", accumulated, reason: v.reason };
   } catch (error: unknown) {
     if (state.timedOut) return { verdict: "timeout", accumulated, reason: `timed out after ${args.timeoutMs}ms` };
     if (state.interrupted) return { verdict: "error", accumulated, reason: `${stage === "stream" ? "stream" : "request"} aborted: interrupted` };

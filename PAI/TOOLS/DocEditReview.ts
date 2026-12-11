@@ -69,7 +69,7 @@ if (cmd === 'stats') {
   const since = sinceIdx >= 0 ? rest[sinceIdx + 1] : undefined;
   if (sinceIdx >= 0 && !/^\d{4}-\d{2}-\d{2}$/.test(since ?? '')) usage('--since needs YYYY-MM-DD');
   const window = (since ? lines.filter(l => l.slice(0, 10) >= since) : trialStart ? lines.filter(l => l.slice(0, 24) >= trialStart && !/^\S+Z \[config\] /.test(l)) : lines).filter(l => /^\d{4}-\d{2}-\d{2}T/.test(l));
-  let queued = 0, applied = 0, rejected = 0, expired = 0, runs = 0, failed = 0;
+  let queued = 0, applied = 0, rejected = 0, duplicates = 0, expired = 0, runs = 0, failed = 0;
   for (const l of window) {
     const q = l.match(/\] (done|FAILED) in \d+ms: (\d+) edit\(s\) queued/); if (q) { runs++; queued += +q[2]; if (q[1] === 'FAILED') failed++; }
     if (/\] (FAILED after \d+ms|fatal:|no payload at)| spawn failed:/.test(l)) { runs++; failed++; }
@@ -80,15 +80,23 @@ if (cmd === 'stats') {
       since || !trialStart ? n : (qa ?? '').split(',').filter(t => t !== '?' && t >= trialStart).length;
     const a = l.match(/\[review\] applied \S+ \((\d+) written\)(?: queuedAt=(\S+))?/);
     if (a) applied += inTrial(a[2], +a[1]);
-    const r = l.match(/\[review\] rejected (\S+)(?: queuedAt=(\S+))? ::/);
-    if (r) rejected += inTrial(r[2], r[1].split(',').length);
+    const r = l.match(/\[review\] rejected (\S+)(?: queuedAt=(\S+))? :: ?(.*)/);
+    if (r) {
+      const n = inTrial(r[2], r[1].split(',').length);
+      rejected += n;
+      // A duplicate restates a claim already applied or rejected in the same review: it says
+      // nothing about proposal quality, only how long the queue sat (63 of 85 on 2026-10-03).
+      if (/^duplicate\b/i.test(r[3])) duplicates += n;
+    }
     const x = l.match(/\[review\] expired (\d+)/); if (x) expired += +x[1];
   }
   const reviewed = applied + rejected;
   const marker = markerIdx >= 0 && !since ? lines[markerIdx] : `since ${since ?? 'start of log'}`;
   console.log(`window: ${marker}`);
-  console.log(`worker runs ${runs} (failed ${failed}) · proposals queued ${queued} · applied ${applied} · rejected ${rejected} · expired ${expired}`);
-  console.log(`acceptance: ${reviewed ? `${Math.round((applied / reviewed) * 100)}% (${applied}/${reviewed})` : 'n/a (nothing reviewed yet)'}`);
+  console.log(`worker runs ${runs} (failed ${failed}) · proposals queued ${queued} · applied ${applied} · rejected ${rejected} (${duplicates} duplicate) · expired ${expired}`);
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}% (${a}/${b})` : 'n/a (nothing reviewed yet)');
+  console.log(`acceptance: ${pct(applied, reviewed)}`);
+  console.log(`acceptance, distinct claims (duplicates excluded): ${pct(applied, reviewed - duplicates)}`);
   process.exit(0);
 }
 

@@ -1,0 +1,4 @@
+{
+  "prompt": "Implement the features listed under 'Wanted' in README.md for this Bun CLI (src/cli.ts). Read the sample data carefully: the current CSV parsing may not handle every row in data/sales.csv correctly, so fix that too. Add tests for the new behaviour in tests/. Run `bun test` to check your work.",
+  "hidden_tests": 7
+}

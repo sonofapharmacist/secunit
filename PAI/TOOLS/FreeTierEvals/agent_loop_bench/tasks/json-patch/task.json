@@ -1,0 +1,4 @@
+{
+  "prompt": "Implement JSON Patch as specified in SPEC.md in src/patch.ts (RFC 6902 operations over RFC 6901 pointers). Follow the spec's rules on atomicity, immutability, array indices, and error reporting exactly. Write thorough tests in tests/ (the RFC 6902 appendix examples are a good start) and run `bun test` until everything passes.",
+  "hidden_tests": 10
+}

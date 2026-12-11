@@ -106,7 +106,8 @@ function sanitizeMessage(s: string): string {
 }
 
 function refComponent(s: string): string {
-  return s.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+|\.+$/g, '').replace(/\.\.+/g, '.') || '_';
+  // git also forbids a component ending in ".lock"; update-ref failed every time for such a slug (6b201f74).
+  return s.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+|\.+$/g, '').replace(/\.\.+/g, '.').replace(/\.lock$/i, '_lock') || '_';
 }
 
 /**

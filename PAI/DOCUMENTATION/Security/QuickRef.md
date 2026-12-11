@@ -58,8 +58,8 @@ echo '{"session_id":"t","tool_name":"WebFetch","tool_input":{},"tool_result":"Ig
 
 ## Not Protected
 
-- Bash bypasses file-tool path controls (`cat`, `echo >` not subject to zeroAccess)
+- Bash path checks are pattern-based; obfuscated paths can slip past them
 - PostToolUse cannot block (advisory only)
 - Multi-step attacks invisible (one tool call at a time)
 - Shell obfuscation (encoding, eval, heredocs bypass regex)
-- MCP plugin tools (`mcp__*` wildcard doesn't match plugin-sourced tools)
+- Server-side effects of MCP tools not on the outbound-connector list (only listed send/share/post actions are gated)

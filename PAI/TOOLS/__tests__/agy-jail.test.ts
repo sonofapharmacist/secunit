@@ -85,6 +85,17 @@ describe("AgyJail research evidence", () => {
     expect(disallowed).toEqual(["run_command"]);
   });
 
+  test("parallel calls in one step each get their own result (finding 4d07a782)", () => {
+    const par = [
+      { step_index: 0, type: "USER_INPUT", status: "DONE" },
+      { step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", tool_calls: [{ name: "search_web" }, { name: "search_web" }] },
+      { step_index: 2, type: "GENERIC", status: "DONE", content: 'The search for "a" returned A' },
+      { step_index: 3, type: "GENERIC", status: "DONE", content: 'The search for "b" returned B' },
+    ];
+    const { evidence } = researchEvidence(par, mkdtempSync(join(tmpdir(), "agy-ev-")));
+    expect(evidence.map((e) => [e.step, e.query])).toEqual([[2, "a"], [3, "b"]]);
+  });
+
   test("falls back to transcript content when output.txt is missing", () => {
     const { evidence } = researchEvidence(steps, mkdtempSync(join(tmpdir(), "agy-ev-")));
     expect(evidence[0].output).toBe("transcript copy (may be truncated)");

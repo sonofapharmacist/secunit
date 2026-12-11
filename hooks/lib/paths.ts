@@ -88,3 +88,14 @@ export function getSkillsDir(): string {
 export function getMemoryDir(): string {
   return paiPath('MEMORY');
 }
+
+/**
+ * Pre-compaction handover file for a session. The id comes from hook stdin, so it is
+ * reduced to filename-safe characters: an id with "/" or ".." would otherwise write
+ * or read outside MEMORY/STATE (review finding 9b248e2f). PreCompact writes this
+ * path, LoadContext reads it and SessionCleanup removes it, so all three must build
+ * it here.
+ */
+export function handoverPath(stateDir: string, sessionId: string): string {
+  return join(stateDir, `handover-${sessionId.replace(/[^A-Za-z0-9_-]/g, '_')}.md`);
+}

@@ -27,6 +27,7 @@
 
 import { existsSync, readFileSync, readdirSync, appendFileSync, mkdirSync, statSync, writeFileSync, renameSync } from 'fs';
 import { join, basename } from 'path';
+import { handoverPath } from './lib/paths';
 import { findArtifactPath, readRegistry } from './lib/isa-utils';
 
 const BASE_DIR = process.env.PAI_DIR || join(process.env.HOME!, '.claude', 'PAI');
@@ -361,9 +362,9 @@ async function main() {
     if (input.session_id) {
       try {
         mkdirSync(STATE_DIR, { recursive: true });
-        const handoverPath = join(STATE_DIR, `handover-${input.session_id}.md`);
-        writeFileSync(`${handoverPath}.tmp`, handover);
-        renameSync(`${handoverPath}.tmp`, handoverPath);
+        const handoverFile = handoverPath(STATE_DIR, input.session_id);
+        writeFileSync(`${handoverFile}.tmp`, handover);
+        renameSync(`${handoverFile}.tmp`, handoverFile);
       } catch (err) {
         console.error(`[PreCompact] Handover write error: ${err}`);
       }

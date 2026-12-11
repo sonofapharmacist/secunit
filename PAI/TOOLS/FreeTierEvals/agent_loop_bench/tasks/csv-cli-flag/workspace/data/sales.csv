@@ -1,0 +1,6 @@
+date,region,product,units,price
+2026-01-03,north,widget,3,2.50
+2026-01-03,south,widget,1,2.50
+2026-01-04,north,gadget,2,10.00
+2026-01-05,east,widget,10,2.25
+2026-01-05,south,"gizmo, large",1,99.99

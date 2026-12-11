@@ -25,7 +25,11 @@ const STDERR_SAMPLE_CAP = 4096;
 const UPSTREAM_FAILURE_PATTERN = /HTTP 5\d\d|model_not_found|upstream_error|manifest/i;
 const OR_HELPER_REL = join(".claude", "PAI", "TOOLS", "ForgeOpenRouter.ts");
 function parseArgs(argv: string[]): Args {
-  const args: Partial<Args> = { model: "gpt-5.4", effort: "high", sandbox: "workspace-write", timeoutMs: 300000, pulseUrl: "http://localhost:31337/notify", fallbackModel: "openai/gpt-5.4", noFallback: false, useCodex: false };
+  // --codex default: gpt-5.6-terra. ChatGPT-account codex rejects gpt-5.4, gpt-5.5, gpt-5.6-sol and the gpt-6 tiers
+  // (probed 2026-12-10); only the luna/terra tiers are accepted. Terra edges Luna on public coding benchmarks
+  // (SWE-Bench Pro 63.4 vs 62.7, AA Coding Agent Index 77.4 vs 74.6). The local 12/27 for Terra came from a
+  // content_null max-tokens-starved run. The OpenRouter default (fallbackModel) stays openai/gpt-5.4, 26/27 locally.
+  const args: Partial<Args> = { model: "gpt-5.6-terra", effort: "high", sandbox: "workspace-write", timeoutMs: 300000, pulseUrl: "http://localhost:31337/notify", fallbackModel: "openai/gpt-5.4", noFallback: false, useCodex: false };
   const seen = new Set<string>();
   const valueFor = (flag: string, inline: string | undefined, index: number): [string, number] => {
     if (inline !== undefined) return [inline, index];

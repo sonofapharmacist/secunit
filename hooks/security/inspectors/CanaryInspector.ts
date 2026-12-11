@@ -3,6 +3,7 @@ import { join } from 'path';
 import type { Inspector, InspectionContext, InspectionResult } from '../types';
 import { ALLOW, deny, alert } from '../types';
 import { logSecurityEvent } from '../logger';
+import { paiPath } from '../../lib/paths';
 
 interface CanaryRecord {
   session_id: string;
@@ -17,10 +18,24 @@ export type CanaryNotifier = (toolName: string, sessionId: string) => void;
 // a fire-and-forget fetch, so SecurityPipeline awaits flushCanaryAlerts() first.
 const pendingAlerts: Promise<unknown>[] = [];
 
-/** Wait for in-flight alerts, bounded so a dead Pulse never stalls the hook. */
+/** Register an in-flight alert so flushCanaryAlerts waits for it. */
+export function trackCanaryAlert(sent: Promise<unknown>): void {
+  pendingAlerts.push(sent);
+}
+
+/**
+ * Wait for in-flight alerts, bounded so a dead Pulse never stalls the hook. The
+ * bound timer is cleared once the alerts settle: left running, it held the hook
+ * process open for the full timeout after a fast delivery (finding 42a4b44d).
+ */
 export async function flushCanaryAlerts(timeoutMs = 1500): Promise<void> {
   if (pendingAlerts.length === 0) return;
-  await Promise.race([Promise.allSettled(pendingAlerts), new Promise((r) => setTimeout(r, timeoutMs))]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([Promise.allSettled(pendingAlerts), new Promise((r) => { timer = setTimeout(r, timeoutMs); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Production notifier: P0 through Pulse /notify (pages GP, breaks DND). */
@@ -38,14 +53,15 @@ export const pulseCanaryNotifier: CanaryNotifier = (toolName, sessionId) => {
       }),
       signal: AbortSignal.timeout(1500),
     }).catch(() => {});
-    pendingAlerts.push(sent);
+    trackCanaryAlert(sent);
   } catch {
     // Notification failure must never prevent the block
   }
 };
 
-const HOME = process.env.HOME || '';
-const OBS_DIR = join(HOME, '.claude', 'PAI', 'MEMORY', 'OBSERVABILITY');
+// Resolved per call through PAI_DIR, the same root logSecurityEvent writes under, so a
+// test that points PAI_DIR at a temp dir keeps both canary files and events out of MEMORY.
+const obsDir = () => paiPath('MEMORY', 'OBSERVABILITY');
 
 class CanaryInspector implements Inspector {
   name = 'CanaryInspector';
@@ -57,7 +73,7 @@ class CanaryInspector implements Inspector {
     // ISC-18: no session_id in context → fail open
     if (!ctx.sessionId) return ALLOW;
 
-    const canaryFile = join(OBS_DIR, `session-canary-${ctx.sessionId}.json`);
+    const canaryFile = join(obsDir(), `session-canary-${ctx.sessionId}.json`);
 
     // ISC-8: canary file absent → fail open
     if (!existsSync(canaryFile)) return ALLOW;
@@ -111,7 +127,8 @@ class CanaryInspector implements Inspector {
       eventType: 'injection',
       inspector: 'CanaryInspector',
       tool: ctx.toolName,
-      target: String(ctx.toolInput).slice(0, 200),
+      // String(object) logged "[object Object]"; the canary itself is redacted so the log never holds it.
+      target: inputStr.split(canary).join('[CANARY]').slice(0, 200),
       reason,
       actionTaken: 'Hard block — exit 2',
     });

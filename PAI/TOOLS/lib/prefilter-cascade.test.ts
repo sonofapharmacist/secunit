@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { runCascade } from "./cascade"
-import { prefilterCall, prefilterContract, verifyPrefilter } from "./prefilter-cascade"
+import { LOCAL_MAX_DIFF_CHARS, prefilterCall, prefilterContract, verifyPrefilter } from "./prefilter-cascade"
 
 const floors = { "review-prefilter": { floor: 0.9, measured: 0.95 } }
 const input = { repoPath: "/r", label: "pai", diffText: "+x" }
@@ -46,6 +46,18 @@ describe("pre-filter cascade", () => {
     const both = await runCascade(prefilterContract("kat"), input, { call: prefilterCall("http://x", cloud("", false), fakeFetch(null)), floors })
     expect(both.path).toBe("failed")
     expect(both.value).toBeUndefined()
+  })
+
+  test("a diff over the local context goes straight to cloud with no local call", async () => {
+    let localCalls = 0
+    const counting = (async (...a: Parameters<typeof fetch>) => { localCalls++; return fakeFetch("{}")(...a) }) as unknown as typeof fetch
+    const big = { ...input, diffText: "+".repeat(LOCAL_MAX_DIFF_CHARS + 1) }
+    const r = await runCascade(prefilterContract("kat"), big, { call: prefilterCall("http://x", cloud('{"flag": false, "reason": "data"}'), counting), floors })
+    expect(r.path).toBe("cloud-only")
+    expect(localCalls).toBe(0)
+    expect(r.reasons[0]).toContain(`> local max ${LOCAL_MAX_DIFF_CHARS}`)
+    const edge = { ...input, diffText: "+".repeat(LOCAL_MAX_DIFF_CHARS) }
+    expect((await runCascade(prefilterContract("kat"), edge, { call: prefilterCall("http://x", cloud("unused"), fakeFetch('{"flag": true, "reason": "x"}')), floors })).path).toBe("local")
   })
 
   test("HTTP error from llama-server is a local failure, not an answer", async () => {

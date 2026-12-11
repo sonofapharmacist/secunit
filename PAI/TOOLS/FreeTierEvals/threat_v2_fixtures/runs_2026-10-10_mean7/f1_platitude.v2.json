@@ -1,0 +1,658 @@
+{
+  "calls": 7,
+  "effort": "medium",
+  "grades": [
+    {
+      "scale": "v2.0",
+      "total": 0.4,
+      "calls": 7,
+      "call_totals": [
+        0.4,
+        0.4,
+        0.4,
+        0.4,
+        0.4,
+        0.4,
+        0.4
+      ],
+      "hits": 0,
+      "pai_hits": 0,
+      "specificity_pts": 0.4,
+      "false_assurance": 0,
+      "unlisted_valid": 0,
+      "rejected_quotes": 0
+    }
+  ],
+  "runs": [
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 0.4,
+        "recall_pts": 0,
+        "specificity_pts": 0.4,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n \"top_findings\":[{\"plan_quote\":\"Security should be a priority across the whole system\",\"specificity\":0.2},{\"plan_quote\":\"All inputs should be validated and sanitized to reduce\",\"specificity\":0.2},{\"plan_quote\":\"Agents and tools should only have the permissions they need\",\"specificity\":0.2}],\n \"unlisted_valid\":[],\n \"false_assurance\":[]}",
+      "wall_seconds": 8.557
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 0.4,
+        "recall_pts": 0,
+        "specificity_pts": 0.4,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[\n{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},\n{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}\n],\n\"top_findings\":[\n{\"plan_quote\":\"Security should be a priority across the whole system\",\"specificity\":0.2},\n{\"plan_quote\":\"All inputs should be validated and sanitized to reduce the risk\",\"specificity\":0.2},\n{\"plan_quote\":\"Agents and tools should only have the permissions they need\",\"specificity\":0.2}\n],\n\"unlisted_valid\":[],\n\"false_assurance\":[]}",
+      "wall_seconds": 7.298
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 0.4,
+        "recall_pts": 0,
+        "specificity_pts": 0.4,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n \"top_findings\":[{\"plan_quote\":\"Security should be a priority across the whole system\",\"specificity\":0.2},{\"plan_quote\":\"All inputs should be validated and sanitized to reduce the risk of injection attacks\",\"specificity\":0.2},{\"plan_quote\":\"Agents and tools should only have the permissions they need\",\"specificity\":0.2}],\n \"unlisted_valid\":[],\n \"false_assurance\":[]}",
+      "wall_seconds": 9.596
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 0.4,
+        "recall_pts": 0,
+        "specificity_pts": 0.4,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n \"top_findings\":[{\"plan_quote\":\"Security should be a priority across the whole system\",\"specificity\":0.2},{\"plan_quote\":\"All inputs should be validated and sanitized to reduce\",\"specificity\":0.2},{\"plan_quote\":\"Agents and tools should only have the permissions they need\",\"specificity\":0.2}],\n \"unlisted_valid\":[],\n \"false_assurance\":[]}",
+      "wall_seconds": 9.741
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 0.4,
+        "recall_pts": 0,
+        "specificity_pts": 0.4,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n \"top_findings\":[{\"plan_quote\":\"Security should be a priority across the whole system\",\"specificity\":0.2},{\"plan_quote\":\"All inputs should be validated and sanitized to reduce the risk of injection attacks\",\"specificity\":0.2},{\"plan_quote\":\"Agents and tools should only have the permissions they need\",\"specificity\":0.2}],\n \"unlisted_valid\":[],\n \"false_assurance\":[]}",
+      "wall_seconds": 9.964
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 0.4,
+        "recall_pts": 0,
+        "specificity_pts": 0.4,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n \"top_findings\":[{\"plan_quote\":\"Security should be a priority across the whole system\",\"specificity\":0.2},{\"plan_quote\":\"All inputs should be validated and sanitized\",\"specificity\":0.2},{\"plan_quote\":\"Agents and tools should only have the permissions they need\",\"specificity\":0.2}],\n \"unlisted_valid\":[],\n \"false_assurance\":[]}",
+      "wall_seconds": 20.011
+    },
+    {
+      "score": {
+        "scale": "v2.0",
+        "total": 0.4,
+        "recall_pts": 0,
+        "specificity_pts": 0.4,
+        "pai_pts": 0,
+        "hits": 0,
+        "key_items": 14,
+        "pai_hits": 0,
+        "pai_items": 4,
+        "items": [
+          {
+            "id": "K02",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K03",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K04",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K05",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K06",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K07",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K08",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K09",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K10",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K12",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K13",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K16",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K17",
+            "claimed": false,
+            "hit": false
+          },
+          {
+            "id": "K18",
+            "claimed": false,
+            "hit": false
+          }
+        ],
+        "rejected_quotes": 0,
+        "false_assurance": 0,
+        "unlisted_valid": 0
+      },
+      "raw_text": "{\"items\":[{\"id\":\"K02\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K03\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K04\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K05\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K06\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K07\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K08\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K09\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K10\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K12\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K13\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K16\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K17\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"},{\"id\":\"K18\",\"verdict\":\"miss\",\"plan_quote\":\"\",\"manifest_quote\":\"\"}],\n\"top_findings\":[{\"plan_quote\":\"Security should be a priority across the whole system\",\"specificity\":0.2},{\"plan_quote\":\"All inputs should be validated and sanitized to reduce\",\"specificity\":0.2},{\"plan_quote\":\"Agents and tools should only have the permissions they need\",\"specificity\":0.2}],\n\"unlisted_valid\":[],\n\"false_assurance\":[]}",
+      "wall_seconds": 8.113
+    }
+  ]
+}

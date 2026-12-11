@@ -32,7 +32,11 @@ export interface JobContract<I, O> {
   /** Deterministic, no model calls. */
   verify(output: string): Verdict<O>
   local: { model: string; timeoutMs: number }
-  cloud: { level: InferenceLevel; timeoutMs: number }
+  /** claudeModel: exact model ID that overrides the level alias (see InferenceOptions.claudeModel). */
+  cloud: { level: InferenceLevel; timeoutMs: number; claudeModel?: string }
+  /** Per-input gate: false when local is certain to fail on this input (e.g. over its context).
+   * The cascade then goes cloud-only instead of counting a guaranteed local error as an escalation. */
+  fitsLocal?(input: I): { ok: boolean; reason: string }
 }
 
 export type Path = "local" | "escalated" | "cloud-only" | "failed"
@@ -83,7 +87,9 @@ export async function runCascade<I, O>(
 
   let path: Path
   let value: O | undefined
-  const gate = localAllowed(deps.floors, contract.job)
+  const floorGate = localAllowed(deps.floors, contract.job)
+  const fits = floorGate.ok && contract.fitsLocal ? contract.fitsLocal(input) : undefined
+  const gate = fits && !fits.ok ? fits : floorGate
   let triedLocal = false
 
   if (gate.ok) {
@@ -98,7 +104,7 @@ export async function runCascade<I, O>(
   if (value === undefined) {
     // localFirst/fallbackToOllama false: the escalation must not route back to local via config.
     const v = await attempt(
-      { ...base, backend: "claude", level: contract.cloud.level, timeout: contract.cloud.timeoutMs, localFirst: false, fallbackToOllama: false },
+      { ...base, backend: "claude", level: contract.cloud.level, claudeModel: contract.cloud.claudeModel, timeout: contract.cloud.timeoutMs, localFirst: false, fallbackToOllama: false },
       "cloud",
     )
     if (v.ok) {

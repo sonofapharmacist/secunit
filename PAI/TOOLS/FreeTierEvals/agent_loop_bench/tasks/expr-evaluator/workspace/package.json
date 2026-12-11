@@ -1,0 +1,1 @@
+{ "name": "expr", "type": "module", "scripts": { "test": "bun test" } }

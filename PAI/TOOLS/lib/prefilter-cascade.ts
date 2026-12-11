@@ -60,14 +60,27 @@ export function verifyPrefilter(output: string): Verdict<PrefilterResult> {
   return { ok: false, reason: output.trim() ? "no {flag, reason} object" : "empty content" }
 }
 
+/**
+ * Largest diff the fast tier can take. Each llama-server slot has 32,768 tokens; the reply
+ * reserves 4,000 and the prompt wrapper ~500. Generated JSON measured 2.2-2.8 chars/token,
+ * so 2.0 keeps a margin. Before this gate, 10 local calls in 7 days were guaranteed context
+ * 400s (33K-60K-token chunks) that the cascade logged as escalations.
+ */
+export const LOCAL_MAX_DIFF_CHARS = 56_000
+
 export function prefilterContract(localModel: string): JobContract<{ repoPath: string; label: string; diffText: string }, PrefilterResult> {
   return {
     job: PREFILTER_JOB,
+    fitsLocal: (i) =>
+      i.diffText.length <= LOCAL_MAX_DIFF_CHARS
+        ? { ok: true, reason: "fits local context" }
+        : { ok: false, reason: `diff ${i.diffText.length} chars > local max ${LOCAL_MAX_DIFF_CHARS}` },
     build: (i) => ({ systemPrompt: PREFILTER_SYSTEM_PROMPT, userPrompt: prefilterUserPrompt(i.repoPath, i.label, i.diffText), expectJson: true }),
     verify: verifyPrefilter,
     // 120 s is the old direct-call budget; nothing waits on the nightly job.
     local: { model: localModel, timeoutMs: 120_000 },
-    cloud: { level: "fast", timeoutMs: 60_000 },
+    // Pinned: the bare `haiku` alias moved with the 2026-10-09 CLI update; the fallback stays on a known model.
+    cloud: { level: "fast", timeoutMs: 60_000, claudeModel: "claude-haiku-4-5" },
   }
 }
 

@@ -58,8 +58,10 @@ From recipe frontmatter `tool` field:
 | Tool Value | Execution Method |
 |-----------|-----------------|
 | `agent-browser` | Execute steps as sequential `agent-browser` Bash commands |
-| `BrowserAgent` | Spawn `Task(subagent_type="BrowserAgent", prompt=resolved_template)` |
-| `UIReviewer` | Spawn `Task(subagent_type="UIReviewer", prompt=resolved_template)` |
+| `agent` | Spawn `Agent(subagent_type="general-purpose", prompt=resolved_template)`. The agent drives agent-browser through the Browser skill. |
+| `story` | Run the template as one story through `Workflows/ReviewStories.md` (Interceptor, or Playwright MCP when headless) |
+
+The legacy values `BrowserAgent` and `UIReviewer` (agents archived 2026-12-10) are aliases for `agent` and `story`.
 
 Default: `agent-browser` if `tool` field is missing.
 
@@ -68,7 +70,7 @@ Default: `agent-browser` if `tool` field is missing.
 Run the resolved template through the selected tool:
 
 - **agent-browser:** Parse the numbered steps into CLI commands and execute sequentially
-- **BrowserAgent/UIReviewer:** Pass the full resolved template as the agent prompt
+- **agent/story:** Pass the full resolved template as the agent prompt
 
 ### 6. Return Results
 
@@ -81,7 +83,7 @@ Report the execution results:
 - **Glob-based discovery.** No recipe index to maintain — just drop a `.md` file in `Recipes/`.
 - **Simple string replacement.** `{param}` → value. No Handlebars, no Jinja, no templating library. Keeps recipes readable and maintainable.
 - **Tool selection from frontmatter.** The recipe author decides the right tool at authoring time, not at runtime.
-- **Unresolved params left in place.** BrowserAgent/UIReviewer agents can handle `{param}` in their prompt and ask or infer the value. This is graceful degradation, not an error.
+- **Unresolved params left in place.** Agents can handle `{param}` in their prompt and ask or infer the value. This is graceful degradation, not an error.
 
 ## Error Handling
 

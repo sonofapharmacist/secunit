@@ -74,6 +74,7 @@ import { spawn } from "child_process";
 import { appendFile, appendFileSync, mkdir, mkdirSync, readFileSync } from "fs";
 import { hostname } from "os";
 import { runJailed } from "./AgyJail";
+import { getApiKey } from "./lib/secrets";
 import { basename, join } from "path";
 
 import {
@@ -83,10 +84,6 @@ import {
   resolveRoutingManifestPath,
   type Tier,
 } from "./lib/tier-inference";
-
-const LOCAL_AUTH_HEADERS: Record<string, string> = process.env.PAI_INFERENCE_TOKEN
-  ? { Authorization: `Bearer ${process.env.PAI_INFERENCE_TOKEN}` }
-  : {};
 
 const OBSERVABILITY_DIR = join(
   process.env.HOME || process.env.USERPROFILE || '',
@@ -183,6 +180,10 @@ export interface InferenceOptions {
   backend?: 'claude' | 'ollama' | 'antigravity' | 'antigravity-api' | 'hermes' | 'nous' | 'openrouter';
   /** Ollama model name. Defaults to ollama.default_model from PAI_CONFIG.yaml. */
   model?: string;
+  /** Exact Claude model ID for the claude backend, overriding the level's alias.
+   * Use where a moving alias would silently change results (eval judges): the
+   * 2026-10-09 CLI update repointed `haiku` and halved workload-bench rubric scores. */
+  claudeModel?: string;
   expectJson?: boolean;
   timeout?: number;
   /** Output-token cap for the local (llama-server/Ollama OpenAI-compatible) path. Default 2048
@@ -434,6 +435,7 @@ Options:
   --level <fast|standard|smart|fable>  Run level (default: standard; auto-inferred from model latency profile during --measure when omitted) — Claude only
   --backend <claude|ollama|antigravity|antigravity-api|nous|hermes|openrouter>  Backend to use (default: claude)
   --model <name>                 Ollama model name (overrides task-type selection)
+  --claude-model <id>            Exact Claude model ID for the claude backend (overrides the --level alias)
   --task-type <code|general>     Ollama model selection: code→default_model, general→general_model
   --prefer-local                 Try Ollama first; escalate to Claude on failure (overrides config)
   --cloud-first                  Always use Claude first even if level is in prefer_local_for_levels
@@ -503,7 +505,7 @@ export async function readOllamaConfig(): Promise<OllamaConfig> {
     const yamlFallbackModels = ollama?.fallback_models as Record<string, string> | undefined;
     const inferenceHosts = ollama?.inference_hosts as Record<string, string> | undefined;
     // PAI_PREFER_LOCAL_HOST overrides the default base_url. Set in your shell rc
-    // per machine (e.g. `export PAI_PREFER_LOCAL_HOST=autogen` at work) so the
+    // per machine (e.g. `export PAI_PREFER_LOCAL_HOST=host1`) so the
     // initial health check and per-model routing both target the same host.
     const envHost = process.env.PAI_PREFER_LOCAL_HOST?.trim();
     const envBaseUrl = envHost ? inferenceHosts?.[envHost] : undefined;
@@ -628,7 +630,7 @@ export async function resolveBaseUrlForModel(model: string, config: OllamaConfig
 
     // PAI_PREFER_LOCAL_HOST overrides preferred_host. When the model has a
     // non-excluded section for that host, use its URL. When there is no
-    // model-specific section (e.g. qwen3:14b has no autogen block), fall back
+    // model-specific section (e.g. a model with no host1 block), fall back
     // to config.baseUrl — already resolved to this host's URL — rather than
     // falling through to preferred_host which may be on a different network.
     const envHost = process.env.PAI_PREFER_LOCAL_HOST?.trim();
@@ -654,7 +656,7 @@ async function getActiveModelRequiresNoThink(baseUrl: string, requestedModel: st
   try {
     const controller = new AbortController();
     const id = setTimeout(() => controller.abort(), timeoutMs);
-    const resp = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal, headers: LOCAL_AUTH_HEADERS });
+    const resp = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal });
     clearTimeout(id);
     if (!resp.ok) return false;
     const data = await resp.json() as { data?: Array<{ id: string }> };
@@ -745,7 +747,7 @@ async function detectServerType(baseUrl: string, timeoutMs = 3000): Promise<Serv
   try {
     const controller = new AbortController();
     const id = setTimeout(() => controller.abort(), timeoutMs);
-    const response = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal, headers: LOCAL_AUTH_HEADERS });
+    const response = await fetch(`${baseUrl}/v1/models`, { signal: controller.signal });
     clearTimeout(id);
     if (response.ok) return 'openai';
   } catch {}
@@ -786,9 +788,9 @@ async function checkOllamaHealth(baseUrl: string, timeoutMs = 2000): Promise<boo
   try {
     const controller = new AbortController();
     const id = setTimeout(() => controller.abort(), timeoutMs);
-    let res = await fetch(`${baseUrl}/health`, { signal: controller.signal, headers: LOCAL_AUTH_HEADERS });
+    let res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
     if (!res.ok) {
-      res = await fetch(`${baseUrl}/api/tags`, { signal: controller.signal, headers: LOCAL_AUTH_HEADERS });
+      res = await fetch(`${baseUrl}/api/tags`, { signal: controller.signal });
     }
     clearTimeout(id);
     if (res.ok) return true;
@@ -902,7 +904,7 @@ async function probeOnce(options: ProbeOnceOptions): Promise<ProbeOnceResult> {
     const startTime = Date.now();
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...LOCAL_AUTH_HEADERS },
+      headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
         model: options.model,
@@ -1242,7 +1244,7 @@ export async function readHermesConfig(): Promise<HermesConfig> {
 async function inferenceOpenRouter(options: InferenceOptions): Promise<InferenceResult> {
   const startTime = Date.now();
   const config = await readOpenRouterConfig();
-  const apiKey = process.env[config.apiKeyEnv];
+  const apiKey = getApiKey(config.apiKeyEnv);
   if (!apiKey) {
     return {
       success: false, output: '',
@@ -1409,7 +1411,7 @@ async function inferenceHermes(options: InferenceOptions): Promise<InferenceResu
 async function inferenceNous(options: InferenceOptions): Promise<InferenceResult> {
   const startTime = Date.now();
   const config = await readNousConfig();
-  const apiKey = process.env[config.apiKeyEnv];
+  const apiKey = getApiKey(config.apiKeyEnv);
   if (!apiKey) {
     return {
       success: false, output: '',
@@ -1563,7 +1565,7 @@ async function inferenceOllama(options: InferenceOptions): Promise<InferenceResu
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...LOCAL_AUTH_HEADERS },
+      headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
         model,
@@ -1715,7 +1717,7 @@ function inferenceClaudeSubprocess(options: InferenceOptions): Promise<Inference
     const hasImages = options.imagePaths && options.imagePaths.length > 0;
     const args = [
       '--print',
-      '--model', config.model,
+      '--model', options.claudeModel ?? config.model,
       ...(hasImages ? ['--allowedTools', 'Read'] : ['--tools', '']),
       '--output-format', 'text',
       '--exclude-dynamic-system-prompt-sections',  // v3.23 C2: cache-friendly prompt prefix (claude-code v2.1.98+)
@@ -2027,11 +2029,12 @@ async function inferenceAgy(options: InferenceOptions): Promise<InferenceResult>
   // while TLDR callers feed it untrusted article text. Now: no view of $HOME, cleared env, tools
   // denied, and any tool attempt fails the call (fail closed).
   const level = options.level ?? 'standard';
-  const agyModel = readAgyModelId();
+  // --model pins an agy model id (e.g. gemini-4-hydrogen-medium); otherwise agy uses GP's settings model.
+  const agyModel = options.model ?? readAgyModelId();
   const combined = options.systemPrompt
     ? `${options.systemPrompt}\n\n${options.userPrompt}`
     : options.userPrompt;
-  const r = await runJailed(combined, { timeoutSec: Math.ceil((options.timeout ?? 60000) / 1000) });
+  const r = await runJailed(combined, { model: options.model, timeoutSec: Math.ceil((options.timeout ?? 60000) / 1000) });
   const latencyMs = r.duration_ms;
   if (r.violation) {
     return { success: false, output: '', error: `agy tool_use_violation [${r.tool_calls.join(', ')}] session=${r.session}`, latencyMs, level, model: agyModel };
@@ -2071,7 +2074,7 @@ async function inferenceAgy(options: InferenceOptions): Promise<InferenceResult>
  */
 async function inferenceAntigravityApi(options: InferenceOptions): Promise<InferenceResult> {
   const startTime = Date.now();
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = getApiKey("GEMINI_API_KEY");
   if (!apiKey) {
     return {
       success: false,
@@ -2314,7 +2317,7 @@ async function _inferenceCore(options: InferenceOptions): Promise<InferenceResul
       return nousResult;
     }
     console.error(`[Inference] Nous failed (${(nousResult.error ?? '').slice(0, 80)}) — falling back to Sonnet`);
-    const sonnetResult = await inferenceClaudeSubprocess({ ...effectiveOptions, level: 'standard' });
+    const sonnetResult = await inferenceClaudeSubprocess({ ...effectiveOptions, level: 'standard', claudeModel: undefined });
     const finalResult = { ...sonnetResult, fallbackUsed: true, fallbackModel: nousResult.model, fallbackReason: nousResult.error ?? 'nous_error' };
     logInferenceCall('claude', finalResult, 'standard', effectiveOptions.taskType);
     return finalResult;
@@ -2329,7 +2332,7 @@ async function _inferenceCore(options: InferenceOptions): Promise<InferenceResul
     const orConfig = await readOpenRouterConfig();
     if (orConfig.fallbackToSonnet) {
       console.error(`[Inference] OpenRouter failed (${(orResult.error ?? '').slice(0, 80)}) — falling back to Sonnet`);
-      const sonnetResult = await inferenceClaudeSubprocess({ ...effectiveOptions, level: 'standard' });
+      const sonnetResult = await inferenceClaudeSubprocess({ ...effectiveOptions, level: 'standard', claudeModel: undefined });
       const finalResult = { ...sonnetResult, fallbackUsed: true, fallbackModel: orResult.model, fallbackReason: orResult.error ?? 'openrouter_error' };
       logInferenceCall('claude', finalResult, 'standard', effectiveOptions.taskType);
       return finalResult;
@@ -2633,6 +2636,7 @@ async function main() {
   let autoState = false;  // v3.24 P5
   let backend: 'claude' | 'ollama' | 'antigravity' | 'antigravity-api' | 'hermes' | 'nous' | 'openrouter' = 'claude';
   let model: string | undefined;
+  let claudeModel: string | undefined;
   let fallbackToOllama: boolean | undefined;
   let localFirst: boolean | undefined;
   let taskType: 'code' | 'general' | undefined;
@@ -2667,6 +2671,9 @@ async function main() {
       i++;
     } else if (args[i] === '--model' && args[i + 1]) {
       model = args[i + 1];
+      i++;
+    } else if (args[i] === '--claude-model' && args[i + 1]) {
+      claudeModel = args[i + 1];
       i++;
     } else if (args[i] === '--task-type' && args[i + 1]) {
       const requested = args[i + 1].toLowerCase();
@@ -2781,6 +2788,7 @@ async function main() {
     level,
     backend,
     model,
+    claudeModel,
     expectJson,
     timeout,
     fallbackToOllama,

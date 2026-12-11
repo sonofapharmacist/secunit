@@ -147,6 +147,27 @@ Configurable prose style profiles that shape how the WriteStory skill writes. Ea
 
 ---
 
+### Deadpan Wire (News Satire)
+**Signature:** Wire-service sincerity applied to absurd institutions. The genre imitation is perfect, and one detail is off.
+
+**Characteristics:**
+- Plays everything completely straight: AP-style headlines, real document formats, real corporate cadence
+- The joke lives in a single detail, never a stack of three
+- Understatement and bathos over insult. The target indicts itself through quotes and procedure
+- The headline works alone, and the body only confirms it
+- Never winks, never explains, never uses an exclamation point
+- Blends well with Douglas Adams (bureaucracy as comedy) and Terry Pratchett (satire through a mirror world)
+
+**Rhetorical figure emphasis:** Irony, Bathos, Litotes, Syllepsis, Zeugma, Paraprosdokian
+**Sentence length:** Short to medium (8–22 words). Briefs read like wire copy
+**Descriptive density:** Minimal. Specific numbers, titles, and file names do the work of description
+**Pacing:** Headline → one-paragraph setup → one quote → one closing detail
+
+**Sample register:**
+> Company Takes Your Privacy Very Seriously, Spokesperson Confirms, 211 Days After Breach
+
+---
+
 ## Custom Profile Template
 
 Writers can define their own aesthetic profile:

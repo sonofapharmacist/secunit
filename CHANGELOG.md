@@ -8,6 +8,68 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [0.11.0] — 2026-12-11
+
+Ten weeks of hardening, plus one new tool. A security design review of the hook pipeline closed five findings, including outbound connectors that could send without a prompt and Bash commands that could write to the security hooks themselves. Whetstone, a jailed page reader for headless hosts, now ships as an optional part of the install. Several tools that used to report success on empty or failed work now say so instead.
+
+### Security
+- **Outbound connector calls ask first.** Read-only connector tools stay allowed one by one. Anything that sends, shares or posts goes through `permissions.ask` and the new `OutboundConnectorInspector`, which logs a confirm event with argument keys only, never values.
+- **The security hooks protect themselves.** `hooks/security/**` and the canary and integrity hooks are read-only, and `settings.json` needs confirmation to write. A Bash command that names one of those paths must be plainly read-only (an allowlist), with symlinks resolved. The integrity check now covers every security path.
+- **Pulse no longer exposes policy write routes.** `POST /api/security/patterns` and `/rules` are removed, and the dashboard's security page is read-only.
+- **Unattended `claude` jobs run with no connectors.** They get `--strict-mcp-config`, an empty `--mcp-config` and `ENABLE_CLAUDEAI_MCP_SERVERS=false`, and also drop `ANTHROPIC_AUTH_TOKEN` (`PAI/PULSE/claude-job.ts`).
+- **API keys leave the shell.** Tools read keys through `PAI/TOOLS/lib/secrets.ts` (`getSecret`, backed by `passage`) instead of exported environment variables. `SettingsIntegrityCheck` warns at session start when `*_API_KEY` or `*_TOKEN` variables are set.
+- **Test runs stay out of the live security log.** Tests drove real inspectors, so every block they provoked was logged next to genuine trips. `PAI_SECURITY_LOG_DIR` redirects the log, and a test preload points every test run at a temp directory.
+- **Session ids are sanitized before they're used in file paths** (PreCompact, LoadContext and SessionCleanup share one `handoverPath()`, and the AgyJail violation archive sanitizes them too).
+- **Release filter:** if the skill-routing filter fails, the release fails closed. When the filter drops a work-only skill-routing entry, it now drops that entry's nested trigger lists too; before, they could leak into a release. The new `lib/redact-secrets.ts` masks credentials (headers, URL credentials, `curl -u`, secret flags, known token shapes, JWTs, PEM keys) in extracted command text.
+- **Dependencies (Grype HIGH and CRITICAL):** `undici` 7.30.1, `tar` 8.0.2, `sharp` 0.35.5, `source-map-js` 1.2.2, `protobufjs` 7.6.6, and in `pipeline-monitor-ui` `vite` 6.4.4, `cross-spawn` 7.1.1, `brace-expansion` 5.0.12, `js-yaml` 4.3.2, `browserslist` 4.28.7, `nanoid` 3.3.18 and `postcss` 8.5.18.
+
+### Added
+- **Whetstone (optional): read one public page from a headless host.** `whetstone fetch <url>` returns the page as framed, sanitized Markdown with a provenance header. It reads GitHub through its API, refuses Reddit before any network call, honors robots.txt groups that name AI agents, and checks the address of every redirect hop (public addresses, ports 80 and 443 only). Exit 3 means refused by policy, and callers are expected to stop there, not retry another way.
+  - The launcher is `PAI/TOOLS/Whetstone.ts`, and the fetcher ships at `PAI/TOOLS/whetstone/`.
+  - `install.sh` offers it on Linux x86_64. It downloads curl-impersonate, pinned by sha256, and puts a `whetstone` command in `~/.local/bin`. Skip it with `SECUNIT_SKIP_WHETSTONE=1`.
+  - The optional kernel jail is a separate root step: `sudo bash ~/.claude/PAI/TOOLS/whetstone/scripts/install-jail.sh`. It adds a dedicated user, nftables rules that keep that user off the LAN, the tailnet and loopback, and a bubblewrap sandbox. The launcher warns when the jail runs older code than the install.
+  - Without Whetstone the launcher exits 6 ("not installed"), and callers move on to the next route.
+- **SecureDesignReview skill:** Loren Kohnfelder's six-stage security design review, for a design doc or a codebase with none. The report has a one-line verdict, Must/Ought/Should findings tied to STRIDE threats, and accepted risks with revisit triggers. `skills/SecureDesignReview/Tools/SdrLint.ts` checks the report's structure.
+- **Overnight jobs (ship disabled; they assume your own hosts):**
+  - `night-watch`: a verified "what happened overnight" brief for the morning digest. Code decides the facts and their severity, the local model only phrases them, and code checks every bullet.
+  - `night-lane`: overnight, test-gated coding on a local model. Task setup is owned by the harness, setup containers drop capabilities, run with `no-new-privileges` and use a read-only root, and a dead-man timer restores the production model if a run dies.
+- **`nudge`:** one grounded next step for the most-stalled open ISA, shown in the morning digest.
+- **`PAI/TOOLS/NightlySync.ts`:** commits, rebases onto origin, retries one push race, and sends a P1 alert on failure. Conflicts confined to generated Knowledge index files are resolved by rebuilding the index; any other conflict aborts.
+- **`disk-prune` removes old session canary files** after 7 days, keeping any whose session is still running.
+- **Docs:** sentinel files for process gates (HookSystem), post-deploy model tier monitoring (ObservabilitySystem), and "infer controls first, flag second" (CreateSkill).
+
+### Changed
+- **`MemoryRetriever` uses real BM25** (IDF, whole-word matching, stopwords) and searches subfolders. On a 38-question set, Recall@10 rose from 0.13 to 0.97.
+- **Model calls that grade or judge use pinned model IDs.** A Claude CLI update moved the bare `haiku` alias, and the workload-bench judge started grading harder overnight. The judge, `RulesInspector`, the prompt classifier's fallback and the nightly pre-filter's fallback now name `claude-haiku-4-5`, the model their score floors were calibrated on.
+- **Nightly code review:**
+  - Oversized diffs (generated data, caches) are size-gated out of the pre-filter instead of failing it.
+  - An unreadable repo path fails the run (exit 1) instead of reading as a quiet night, and the morning digest flags failed runs.
+  - `CodeReviewStatus` reads a stamp the review writes itself.
+  - Saved bench outputs are excluded from the diff.
+- **Forge (`--codex`) and the Cato audit use `gpt-5.6-terra`.** ChatGPT-login codex now accepts only `gpt-5.6-luna` and `gpt-5.6-terra` and rejects other models (HTTP 400). The OpenRouter route still defaults to `openai/gpt-5.4`.
+- **Browser and Council skills no longer depend on retired agents.** Story reviews fan out to general-purpose agents (Interceptor with a display, Playwright MCP without), and Automate takes `agent` and `story` as its tool values, with the old names accepted as aliases. Council uses ClaudeResearcher.
+- **Research workflows treat Reddit as paste-only.**
+- **Knowledge ingest drafts the note body with a fast model** and falls back to Claude. Claude still owns classification, links and a fact-check of the draft against the source.
+- **`CLAUDE.md` template:** a "Reading a public page (headless)" route: WebFetch first, then `whetstone fetch`, then Playwright MCP.
+- **Spinner tips rewritten for Algorithm v8:** about 30 pre-v8 tips removed, and others renamed (PRD → ISA) or corrected.
+- **Release:**
+  - FreeTierEvals ships its code and fixtures only, not run output.
+  - Dot-folders under `skills/` never ship.
+  - Personal Pulse jobs are removed, and host-specific jobs ship disabled.
+
+### Removed
+- The STATE meter line in the status line. `PAI_STATE.json` stays.
+- Code for a retired remote inference backend and its `PAI_INFERENCE_TOKEN` auth.
+
+### Fixed
+- `AnvilProgress` and `ForgeOpenRouter` reported success when the stream ended with no content, for example when a reasoning model spent its whole token budget thinking. They now exit 1 and name the cause (`lib/stream-verdict.ts`).
+- `IsaLint` strips inline YAML comments, matching `PhaseTransitionGuard`.
+- `AgyJail`: parallel tool calls take successive results. Its firewall unit loads before `network-pre`, and the install check verifies the sudoers rule itself.
+- Checkpoint refs: a `.lock` suffix is rewritten, and pruning maps ref components back to real slugs and never prunes an ambiguous one.
+- `githubRepoSlug` handles `ssh://` URLs with ports and user info, and rejects look-alike hosts.
+
+---
+
 ## [0.10.0] — 2026-10-03
 
 Alerts now reach you. Before this release `/notify` only worked on macOS, so on Linux and WSL a security canary trip was detected and shown to no one. This version adds severity-routed delivery, a governor so alerts arrive once and at the right hour, and a set of Pulse jobs that use it. It also starts moving routine model calls to a local model, but only where a deterministic check can verify the answer.

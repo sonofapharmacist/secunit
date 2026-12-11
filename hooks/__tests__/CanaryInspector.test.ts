@@ -1,12 +1,19 @@
 import { describe, test, expect, afterAll } from 'bun:test';
-import { createCanaryInspector, flushCanaryAlerts, type CanaryNotifier } from '../security/inspectors/CanaryInspector.ts';
-import { writeFileSync, unlinkSync, mkdirSync, existsSync } from 'fs';
+import { createCanaryInspector, flushCanaryAlerts, trackCanaryAlert, type CanaryNotifier } from '../security/inspectors/CanaryInspector.ts';
+import { writeFileSync, unlinkSync, mkdirSync, existsSync, mkdtempSync, rmSync, readdirSync, readFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
+import { spawnSync } from 'child_process';
 import type { InspectionContext } from '../security/types.ts';
 
-// Canary files live at $HOME/.claude/PAI/MEMORY/OBSERVABILITY/session-canary-{sessionId}.json
-const HOME = process.env.HOME ?? '';
-const OBS_DIR = join(HOME, '.claude', 'PAI', 'MEMORY', 'OBSERVABILITY');
+// Canary files live at $PAI_DIR/MEMORY/OBSERVABILITY/session-canary-{sessionId}.json and events
+// at $PAI_DIR/MEMORY/SECURITY/. Point PAI_DIR at a temp dir so test events never land beside
+// real trips in the live security log (they did until 2026-10-03: 22 fixture events in one month).
+// The inspector resolves paths per call, so setting this after the hoisted import still works.
+const REAL_PAI_DIR = process.env.PAI_DIR;
+const TEST_PAI_DIR = mkdtempSync(join(tmpdir(), 'canary-test-pai-'));
+process.env.PAI_DIR = TEST_PAI_DIR;
+const OBS_DIR = join(TEST_PAI_DIR, 'MEMORY', 'OBSERVABILITY');
 
 // Recording stub: tests must never page GP through the real Pulse /notify.
 const notifyCalls: Array<[string, string]> = [];
@@ -27,6 +34,8 @@ afterAll(() => {
   for (const path of WRITTEN_FILES) {
     try { unlinkSync(path); } catch { /* already gone */ }
   }
+  rmSync(TEST_PAI_DIR, { recursive: true, force: true });
+  if (REAL_PAI_DIR === undefined) delete process.env.PAI_DIR; else process.env.PAI_DIR = REAL_PAI_DIR;
 });
 
 describe('CanaryInspector', () => {
@@ -90,9 +99,22 @@ describe('CanaryInspector', () => {
   });
 
   test('flushCanaryAlerts is bounded when Pulse hangs (ISC-29)', async () => {
+    // A delivery that never settles: before 2026-10-03 this test queued nothing and
+    // returned on the empty-queue fast path, so it proved nothing (finding 10565df8).
+    trackCanaryAlert(new Promise(() => {}));
     const start = Date.now();
     await flushCanaryAlerts(200);
-    expect(Date.now() - start).toBeLessThan(1000);
+    const took = Date.now() - start;
+    expect(took).toBeGreaterThanOrEqual(150);
+    expect(took).toBeLessThan(1000);
+  });
+
+  test('a fast delivery does not hold the process open for the timeout (finding 42a4b44d)', () => {
+    const mod = join(import.meta.dir, '..', 'security', 'inspectors', 'CanaryInspector.ts');
+    const start = Date.now();
+    const r = spawnSync('bun', ['-e', `const m = await import(${JSON.stringify(mod)}); m.trackCanaryAlert(Promise.resolve()); await m.flushCanaryAlerts(3000);`], { stdio: 'pipe' });
+    expect(r.status).toBe(0);
+    expect(Date.now() - start).toBeLessThan(2500);
   });
 
   test('allow and alert paths never notify', () => {
@@ -120,5 +142,25 @@ describe('CanaryInspector', () => {
       toolInput: { command: 'ls /tmp' },
     });
     expect(result.action).toBe('alert');
+  });
+
+  test('events stay out of the live security log, with the canary redacted from target', () => {
+    const sessionId = 'test-canary-logged-' + Date.now();
+    const canary = 'SECRET_CANARY_LOGGED_' + Date.now();
+    writeCanaryFile(sessionId, canary);
+    createCanaryInspector(notifier).inspect({
+      sessionId,
+      toolName: 'Bash',
+      toolInput: { command: `echo ${canary}` },
+    });
+    // The bunfig preload routes events to PAI_SECURITY_LOG_DIR; without it they follow PAI_DIR.
+    const secDir = process.env.PAI_SECURITY_LOG_DIR ?? join(TEST_PAI_DIR, 'MEMORY', 'SECURITY');
+    const files = readdirSync(secDir, { recursive: true }).map(String).filter((p) => p.endsWith('.jsonl'));
+    const events = files.map((p) => JSON.parse(readFileSync(join(secDir, p), 'utf-8')));
+    const mine = events.find((e) => e.sessionId === sessionId);
+    expect(mine?.eventType).toBe('injection');
+    expect(mine.target).toContain('echo [CANARY]');
+    expect(mine.target).not.toContain(canary);
+    expect(mine.target).not.toBe('[object Object]');
   });
 });

@@ -176,11 +176,24 @@ const RISK_PATTERNS = [
 // Known-legit classifications (file path substrings)
 const LEGIT_HINTS: Record<string, string> = {
   "CostTracker.ts": "this tool — scans itself for patterns",
+  "CostTracker.test.ts": "this tool's tests — pattern fixtures",
   "hooks/handlers/UpdateCounts.ts": "OAuth usage cache (not billing inference)",
   "skills/Evals/": "opt-in API billing, gated by EVALS_ALLOW_API_BILLING=1",
   "PAI/TOOLS/Inference.ts": "canonical inference tool — deletes ANTHROPIC_API_KEY before spawn",
   "PAI/PULSE/setup.ts": "provisioning script — placeholder comment only",
+  "PAI/TOOLS/ScaffoldSkillInference.ts": "writes an opt-in API shim for standalone skills; PAI never runs it",
+  "PAI/TOOLS/FreeTierEvals/": "manual bench harness — explicit passage key, no scheduled job calls the Anthropic endpoint",
 };
+
+// Only executable source can bill. Bench outputs (.jsonl), config (.yaml) and
+// package.json dependency lines matched the patterns as text: 102 of 127 hits
+// on 2026-10-03, none a real call site.
+const CODE_GLOB = "*.{ts,tsx,js,mjs,cjs,sh,py}";
+
+/** A line that is only a comment can mention an SDK without calling it. */
+export function isCommentLine(text: string): boolean {
+  return /^\s*(\/\/|\/\*|\*|#(?!!))/.test(text);
+}
 
 // Cache per-file guard check so repeated classify calls don't re-read
 const guardCache: Map<string, boolean> = new Map();
@@ -227,13 +240,14 @@ function scanCallSites(): CallSite[] {
     if (!existsSync(root)) continue;
     for (const { pattern, reason } of RISK_PATTERNS) {
       try {
-        const cmd = `rg --line-number --no-heading ${excludeArgs} -e '${pattern}' '${root}' 2>/dev/null`;
+        const cmd = `rg --line-number --no-heading -g '${CODE_GLOB}' ${excludeArgs} -e '${pattern}' '${root}' 2>/dev/null`;
         const output = execSync(cmd, { encoding: "utf-8", maxBuffer: 4 * 1024 * 1024 }).trim();
         if (!output) continue;
         for (const line of output.split("\n")) {
           const match = line.match(/^([^:]+):(\d+):(.*)$/);
           if (!match) continue;
           const [, file, lineNumStr, matched] = match;
+          if (isCommentLine(matched)) continue;
           const lineNum = parseInt(lineNumStr, 10);
           const { classification, note } = classifyCallSite(file, reason);
           hits.push({
@@ -264,14 +278,23 @@ function scanCallSites(): CallSite[] {
 // Baseline diff — detect new call sites since last scan
 // ──────────────────────────────────────────────────────────────────────────
 
-function readBaseline(): Set<string> {
+// Keyed on file + matched text + reason, not line number: edits above a call
+// site shift its line and would otherwise re-alert on an unchanged site.
+// Counted, because one file can hold identical call lines.
+function siteKey(s: CallSite): string {
+  return `${s.file}|${s.match.trim()}|${s.reason}`;
+}
+
+function readBaseline(): Map<string, number> {
+  const counts = new Map<string, number>();
   try {
     const raw = readFileSync(CALL_SITES_PATH, "utf-8");
     const data = JSON.parse(raw) as { sites: CallSite[] };
-    return new Set(data.sites.map((s) => `${s.file}:${s.line}:${s.reason}`));
+    for (const s of data.sites) counts.set(siteKey(s), (counts.get(siteKey(s)) ?? 0) + 1);
   } catch {
-    return new Set();
+    // no baseline yet: every site reports as new
   }
+  return counts;
 }
 
 function writeBaseline(sites: CallSite[]): void {
@@ -292,7 +315,11 @@ async function takeSnapshot(): Promise<{ snapshot: CostSnapshot; sites: CallSite
   const bypass = sites.filter((s) => s.classification === "bypass").length;
   const legit = sites.filter((s) => s.classification === "legit").length;
   const newSites = sites
-    .filter((s) => !baseline.has(`${s.file}:${s.line}:${s.reason}`))
+    .filter((s) => {
+      const left = baseline.get(siteKey(s)) ?? 0;
+      if (left > 0) baseline.set(siteKey(s), left - 1);
+      return left === 0;
+    })
     .map((s) => `${s.file}:${s.line} (${s.classification}) — ${s.reason}`);
 
   const alerts: string[] = [];

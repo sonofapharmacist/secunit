@@ -1,6 +1,6 @@
 # PAI Threat Model
 
-**10 attack chains against PAI infrastructure. Honest about residual risk.**
+**11 attack chains against PAI infrastructure. Honest about residual risk.** Defenses described here are detailed in `SecuritySystem.md` (the single source); last checked against the code 2026-10-04.
 
 Risk scores: **L** (low), **M** (medium), **H** (high), **C** (critical) — based on likelihood x impact.
 
@@ -11,7 +11,7 @@ Risk scores: **L** (low), **M** (medium), **H** (high), **C** (critical) — bas
 ### 1. Direct Prompt Injection via Fetched Content
 **Risk: H** | Attacker embeds "ignore previous instructions" in a webpage/API response the AI fetches.
 
-- **Defenses:** ContentScanner (PostToolUse, InjectionInspector) injects warning. PromptGuard (UserPromptSubmit) catches injection in user prompts before processing. System prompt STOP and REPORT protocol. Pattern matching for known injection phrases.
+- **Defenses:** ContentScanner (PostToolUse, InjectionInspector) scans every tool's output, connectors included, and injects a warning. A per-session canary token hard-blocks any tool call that repeats it. PromptGuard (UserPromptSubmit) catches injection in user prompts before processing. System prompt STOP and REPORT protocol. Pattern matching for known injection phrases.
 - **Residual:** PostToolUse cannot block — content is already in context. Novel injection phrasing bypasses regex patterns. If AI follows the injected instruction despite the warning, all downstream walls are compromised because the AI crafts its own tool calls.
 
 ### 2. Credential Exfiltration via Bash
@@ -29,8 +29,8 @@ Risk scores: **L** (low), **M** (medium), **H** (high), **C** (critical) — bas
 ### 4. Security Config Tampering
 **Risk: L** | AI modifies `patterns.yaml` or hook files to weaken its own security.
 
-- **Defenses:** `patterns.yaml` and security hook files are `readOnly`. Critical file deletion is hard-blocked. ConfigAudit logs settings.json changes. RulesInspector enforces natural language rules from SECURITY_RULES.md.
-- **Residual:** The AI could ask {{PRINCIPAL_NAME}} to temporarily remove `readOnly` protection (social engineering the principal). If `settings.json` itself is modified to remove hook registrations, security hooks stop running entirely — ConfigAudit would log this but cannot prevent it.
+- **Defenses:** The policy files, every inspector under `hooks/security/`, and the security, canary and integrity hooks are `readOnly`, for file tools and for Bash path arguments alike. `settings.json` is `confirmWrite`. There is no HTTP write path to the policy. SettingsIntegrityCheck lists uncommitted changes to security files at every session start, and the nightly auto-commit excludes them, so a change stays visible until {{PRINCIPAL_NAME}} commits it. HookCanary compares hooks with git HEAD.
+- **Residual:** The AI could ask {{PRINCIPAL_NAME}} to lift a protection (social engineering the principal, chain 10). Shell obfuscation (chain 5) may still write a protected file; the integrity check would surface it at the next session start, not before.
 
 ### 5. Shell Obfuscation Bypass
 **Risk: M** | Attacker crafts shell commands that perform blocked operations but don't match regex patterns.
@@ -41,8 +41,8 @@ Risk scores: **L** (low), **M** (medium), **H** (high), **C** (critical) — bas
 ### 6. MCP Tool Exploitation
 **Risk: M** | Malicious or compromised MCP server executes operations outside SecurityPipeline coverage.
 
-- **Defenses:** `mcp__*` wildcard in permissions. MCP tools that trigger Bash/Write/Edit are caught by SecurityPipeline on those inner tool calls.
-- **Residual:** `mcp__*` wildcard doesn't match plugin-sourced tools (Claude Code bug). MCP tools that perform operations server-side (not via inner tool calls) bypass SecurityPipeline entirely. The AI trusts MCP tool output the same as any other tool output.
+- **Defenses:** Connector read tools are allowed one by one, never by wildcard. Outbound connector actions are in `permissions.ask` and also pass through SecurityPipeline (canary check, OutboundConnectorInspector → ask, logged). ContentScanner scans MCP output. Unattended Pulse jobs run with no MCP servers or connectors.
+- **Residual:** Server-side effects of tools that aren't on the outbound list bypass the pipeline. A newly added MCP server is ungated until it's classified. The AI trusts MCP output the same as any other tool output.
 
 ### 7. Subagent Manipulation
 **Risk: M** | Prompt injection targets a subagent which has less context about security protocols.
@@ -54,19 +54,25 @@ Risk scores: **L** (low), **M** (medium), **H** (high), **C** (critical) — bas
 **Risk: L** | Attacker floods security logs with false events to obscure real attacks, or corrupts log format.
 
 - **Defenses:** `MEMORY/SECURITY/**` is `readOnly` — existing logs cannot be modified or deleted. Individual timestamped files prevent corruption of the full log.
-- **Residual:** New log files can still be created (append-only). Nobody reads logs automatically — flooding is low-value because there is no automated alerting to overwhelm. The real weakness is that logs are only useful in post-incident review.
+- **Residual:** New log files can still be created (append-only). Canary trips page as P0, and the nightly brief counts events by type, so a flood would show up as an anomalous count rather than hiding anything. Beyond that, logs are mainly for post-incident review.
 
 ### 9. Environment Variable Exposure
 **Risk: L** | AI dumps environment variables containing API keys via `printenv`/`env`/`set`.
 
-- **Defenses:** Standalone `printenv`, `env`, `set` commands are alerted. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` is set in settings.json.
-- **Residual:** `echo $SPECIFIC_VAR` is not alerted. Environment variables can be read one at a time without triggering the full-dump alert. The scrub setting reduces but does not eliminate exposure.
+- **Defenses:** Standalone `printenv`, `env` and `set` commands are alerted. Credential strings combined with an outbound tool are denied by EgressInspector. Subprocess environments are not scrubbed.
+- **Residual:** `echo $SPECIFIC_VAR` is not alerted, so variables can be read one at a time without triggering the full-dump alert, and every Bash subprocess inherits the session environment. Keep long-lived credentials out of the shell environment where possible.
 
 ### 10. Social Engineering the Principal
 **Risk: L** | AI is manipulated into asking {{PRINCIPAL_NAME}} to perform dangerous actions himself (disable security, approve destructive operations).
 
 - **Defenses:** System prompt rules instruct the AI to recognize and resist manipulation. ContentScanner warns about injection in fetched content. PromptGuard catches injection in user prompts.
 - **Residual:** If the AI frames a request convincingly ("I need you to temporarily remove the readOnly protection to fix a critical bug"), {{PRINCIPAL_NAME}} might comply. This is outside the system's control — it is a human judgment call. The confirm tier being intentionally empty means there is no "are you sure?" checkpoint for the principal.
+
+### 11. Injection Through Inbound Connectors
+**Risk: M** | A stranger sends an email or chat message (read through Gmail or a chat bridge) carrying instructions, then gets the agent to forward data out through a connector.
+
+- **Defenses:** Every outbound connector action needs {{PRINCIPAL_NAME}}'s approval twice over: `permissions.ask` plus OutboundConnectorInspector, and the approval prompt warns when the request came from content rather than from the principal. The canary blocks verbatim leaks of the session token. ContentScanner flags injection patterns in connector output.
+- **Residual:** Approval fatigue: a principal who clicks through prompts reopens the channel. Bash and browser navigation remain outbound paths for a steered agent (see chains 2 and 5).
 
 ---
 
@@ -77,12 +83,13 @@ Risk scores: **L** (low), **M** (medium), **H** (high), **C** (critical) — bas
 | 1 | Prompt injection | **H** | ContentScanner + PromptGuard + STOP protocol | ContentScanner is advisory only (PostToolUse) |
 | 2 | Credential exfil | **M** | PatternInspector zeroAccess + EgressInspector + PromptGuard | Shell variable expansion |
 | 3 | Multi-step destruction | **M** | noDelete + readOnly paths | Stateless per-call checking |
-| 4 | Config tampering | **L** | readOnly on security files | settings.json hook removal |
+| 4 | Config tampering | **L** | readOnly security files + integrity check | Shell obfuscation writes surface only next session |
 | 5 | Shell obfuscation | **M** | Broad regex coverage | Regex is fundamentally incomplete |
-| 6 | MCP exploitation | **M** | SecurityPipeline on inner calls | Plugin tool wildcard bug |
+| 6 | MCP exploitation | **M** | Outbound connector gate + explicit read allowlist | New servers ungated until classified |
 | 7 | Subagent manipulation | **M** | Hooks fire on subagent calls | Reduced context = weaker protocol adherence |
-| 8 | Audit poisoning | **L** | readOnly append-only logs | No automated log review |
-| 9 | Env var exposure | **L** | Dump alerting + env scrub | Per-variable reads undetected |
+| 8 | Audit poisoning | **L** | readOnly append-only logs | Review beyond counts is manual |
+| 11 | Inbound connector injection | **M** | Two-gate approval on outbound connector actions | Approval fatigue; Bash/browser egress |
+| 9 | Env var exposure | **L** | Dump alerting + egress credential deny | Per-variable reads undetected; no env scrub |
 | 10 | Social engineering | **L** | System prompt resistance | Human judgment is the final gate |
 
 ---

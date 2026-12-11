@@ -59,13 +59,22 @@ const KNOWLEDGE_DIR = path.join(PAI_DIR, "MEMORY", "KNOWLEDGE");
 const DOMAINS = ["People", "Companies", "Ideas", "Research", "Library", "Projects", "Architecture"];
 
 // BM25 parameters
-const BM25_K1 = 1.5;
+const BM25_K1 = 1.2;
 const BM25_B = 0.75;
 
-// Scoring weights
-const TITLE_MATCH_WEIGHT = 10;
-const TAG_MATCH_WEIGHT = 5;
-const RELATED_MATCH_WEIGHT = 3;
+// Field bonuses, in BM25 term-frequency units (a body term saturates at K1 + 1 = 2.2).
+// Each is multiplied by the term's IDF, so a common word earns almost nothing anywhere.
+const TITLE_MATCH_WEIGHT = 1.0;
+const TAG_MATCH_WEIGHT = 0.5;
+const RELATED_MATCH_WEIGHT = 0.3;
+
+// Words that carry no topic. Without this, question words dominate a short query.
+const STOPWORDS = new Set(
+  ("a an and are as at be been but by can could did do does for from had has have how i if in into is it its " +
+   "me my of on or our should so than that the their them then there these they this to us was we were what " +
+   "when where which who why will with would you your about after also any just more most not only other over " +
+   "some such up use used using vs").split(" ")
+);
 
 // Defaults
 const DEFAULT_TOP = 3;
@@ -95,6 +104,19 @@ interface KnowledgeNote {
   frontmatter: Frontmatter;
   body: string;
   wordCount: number;
+  /** Body term frequencies, same tokenizer as the query. */
+  tf: Map<string, number>;
+  /** Whole-word tokens of the title, tags, and related slugs plus wikilinks. */
+  titleTerms: Set<string>;
+  tagTerms: Set<string>;
+  relatedTerms: Set<string>;
+}
+
+/** Corpus statistics BM25 needs: document frequency per term, note count, mean body length. */
+interface CorpusIndex {
+  df: Map<string, number>;
+  n: number;
+  avgDocLength: number;
 }
 
 interface ScoredNote {
@@ -138,6 +160,22 @@ function parseFrontmatter(content: string): { frontmatter: Frontmatter; body: st
 // File Discovery
 // ============================================================================
 
+/** All `.md` files under `dir`, recursively; skips `_`- and `.`-prefixed files and folders. */
+function listMarkdown(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith("_") || entry.name.startsWith(".")) continue;
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...listMarkdown(p));
+    else if (entry.name.endsWith(".md")) out.push(p);
+  }
+  return out;
+}
+
+function asList(v: unknown): string[] {
+  return Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : [];
+}
+
 function discoverNotes(domains: string[] = DOMAINS): KnowledgeNote[] {
   const notes: KnowledgeNote[] = [];
 
@@ -145,17 +183,25 @@ function discoverNotes(domains: string[] = DOMAINS): KnowledgeNote[] {
     const domainDir = path.join(KNOWLEDGE_DIR, domain);
     if (!fs.existsSync(domainDir)) continue;
 
-    const files = fs.readdirSync(domainDir).filter(
-      (f) => f.endsWith(".md") && !f.startsWith("_")
-    );
-
-    for (const file of files) {
-      const filePath = path.join(domainDir, file);
+    // Recursive: Projects/<project>/research/*.md and nested Research notes were invisible before.
+    for (const filePath of listMarkdown(domainDir)) {
       try {
         const content = fs.readFileSync(filePath, "utf-8");
         const { frontmatter, body } = parseFrontmatter(content);
-        const wordCount = body.split(/\s+/).filter(Boolean).length;
-        notes.push({ filePath, frontmatter, body, wordCount });
+        const bodyTokens = tokenize(body);
+        const tf = new Map<string, number>();
+        for (const t of bodyTokens) tf.set(t, (tf.get(t) ?? 0) + 1);
+        const wikiLinks = (body.match(/\[\[([^\]]+)\]\]/g) || []).map((l) => l.replace(/\[\[|\]\]/g, ""));
+        notes.push({
+          filePath,
+          frontmatter,
+          body,
+          wordCount: bodyTokens.length,
+          tf,
+          titleTerms: new Set(tokenize(frontmatter.title || path.basename(filePath, ".md"))),
+          tagTerms: new Set(asList(frontmatter.tags).flatMap(tokenize)),
+          relatedTerms: new Set([...asList(frontmatter.related), ...wikiLinks].flatMap(tokenize)),
+        });
       } catch {
         // Skip unreadable files
       }
@@ -165,16 +211,23 @@ function discoverNotes(domains: string[] = DOMAINS): KnowledgeNote[] {
   return notes;
 }
 
+function buildIndex(notes: KnowledgeNote[]): CorpusIndex {
+  const df = new Map<string, number>();
+  for (const n of notes) {
+    const seen = new Set<string>([...n.tf.keys(), ...n.titleTerms, ...n.tagTerms]);
+    for (const t of seen) df.set(t, (df.get(t) ?? 0) + 1);
+  }
+  const avgDocLength = notes.reduce((sum, n) => sum + n.wordCount, 0) / Math.max(1, notes.length);
+  return { df, n: notes.length, avgDocLength };
+}
+
 // ============================================================================
 // BM25-lite Scoring
 // ============================================================================
 
+/** Lowercase alphanumeric runs, length ≥ 2, stopwords removed. Query and notes share it, so matches are whole words. */
 function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
-    .split(/\s+/)
-    .filter((t) => t.length > 1);
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => t.length > 1 && !STOPWORDS.has(t));
 }
 
 function computeBM25(
@@ -188,58 +241,30 @@ function computeBM25(
   return numerator / denominator;
 }
 
+/**
+ * Okapi BM25 over the body, plus title/tag/related bonuses, every term weighted by IDF.
+ * Before 2026-10-05 there was no IDF and matching was by substring, so "in" or "the" scored in
+ * every note and long book titles won most queries (Recall@10 0.105 on the Gardener eval set).
+ */
 function scoreNote(
   note: KnowledgeNote,
   queryTerms: string[],
-  avgDocLength: number
+  index: CorpusIndex
 ): number {
   let score = 0;
-  const titleLower = (note.frontmatter.title || "").toLowerCase();
-  const bodyLower = note.body.toLowerCase();
+  for (const term of new Set(queryTerms)) {
+    const df = index.df.get(term) ?? 0;
+    if (df === 0) continue;
+    const idf = Math.log(1 + (index.n - df + 0.5) / (df + 0.5));
 
-  const tags: string[] = Array.isArray(note.frontmatter.tags)
-    ? note.frontmatter.tags.map((t: string) => t.toLowerCase())
-    : typeof note.frontmatter.tags === "string"
-      ? [note.frontmatter.tags.toLowerCase()]
-      : [];
-
-  const related: string[] = Array.isArray(note.frontmatter.related)
-    ? note.frontmatter.related.map((r: string) => r.toLowerCase())
-    : typeof note.frontmatter.related === "string"
-      ? [note.frontmatter.related.toLowerCase()]
-      : [];
-
-  const wikiLinks = note.body.match(/\[\[([^\]]+)\]\]/g) || [];
-  const relatedSlugs = [
-    ...related,
-    ...wikiLinks.map((l) => l.replace(/\[\[|\]\]/g, "").toLowerCase()),
-  ];
-
-  for (const term of queryTerms) {
-    if (titleLower.includes(term)) score += TITLE_MATCH_WEIGHT;
-
-    for (const tag of tags) {
-      if (tag.includes(term) || term.includes(tag)) {
-        score += TAG_MATCH_WEIGHT;
-        break;
-      }
-    }
-
-    for (const slug of relatedSlugs) {
-      if (slug.includes(term)) {
-        score += RELATED_MATCH_WEIGHT;
-        break;
-      }
-    }
-
-    const termRegex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-    const matches = bodyLower.match(termRegex);
-    const tf = matches ? matches.length : 0;
-    if (tf > 0) {
-      score += computeBM25(tf, note.wordCount, avgDocLength);
-    }
+    let w = 0;
+    const tf = note.tf.get(term) ?? 0;
+    if (tf > 0) w += computeBM25(tf, note.wordCount, index.avgDocLength);
+    if (note.titleTerms.has(term)) w += TITLE_MATCH_WEIGHT;
+    if (note.tagTerms.has(term)) w += TAG_MATCH_WEIGHT;
+    if (note.relatedTerms.has(term)) w += RELATED_MATCH_WEIGHT;
+    score += idf * w;
   }
-
   return score;
 }
 
@@ -326,7 +351,7 @@ function expandWithGraph(
   scored: ScoredNote[],
   notes: KnowledgeNote[],
   activeDomains: string[],
-  avgDocLength: number,
+  index: CorpusIndex,
   queryTerms: string[]
 ): ResultEntry[] {
   const graph: KnowledgeGraph = buildGraph(activeDomains);
@@ -378,7 +403,7 @@ function expandWithGraph(
       const neighborNote = noteBySlug.get(neighborSlug);
       if (!neighborNote) continue;
 
-      const bm25 = scoreNote(neighborNote, queryTerms, avgDocLength);
+      const bm25 = scoreNote(neighborNote, queryTerms, index);
       const finalScore = bm25 + edge.weight * GRAPH_EDGE_BOOST;
       const edgeLabel = edge.label ?? edge.edgeType;
 
@@ -567,7 +592,7 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  const avgDocLength = notes.reduce((sum, n) => sum + n.wordCount, 0) / notes.length;
+  const index = buildIndex(notes);
 
   const queryTerms = tokenize(query);
   if (queryTerms.length === 0) {
@@ -577,14 +602,14 @@ async function main(): Promise<void> {
 
   // Score all notes (BM25)
   const scored: ScoredNote[] = notes
-    .map((note) => ({ note, score: scoreNote(note, queryTerms, avgDocLength) }))
+    .map((note) => ({ note, score: scoreNote(note, queryTerms, index) }))
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, topN);
 
   // Build final result set: BM25 only, or BM25 + graph expansion
   const entries: ResultEntry[] = useGraph
-    ? expandWithGraph(scored, notes, activeDomains, avgDocLength, queryTerms)
+    ? expandWithGraph(scored, notes, activeDomains, index, queryTerms)
     : scored.map((s) => ({ note: s.note, score: s.score, isGraph: false }));
 
   // Extract excerpts for every entry (BM25 + graph alike)

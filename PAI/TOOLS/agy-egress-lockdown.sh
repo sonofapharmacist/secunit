@@ -107,8 +107,12 @@ chmod 0644 "$NFT_FILE"
 cat > "$UNIT" <<EOF
 [Unit]
 Description=Egress lockdown for jailed agy (uid agy)
-After=network-pre.target
+# Load before networking comes up, like the stock nftables.service. After= left a
+# boot window with no egress restriction for uid agy.
+DefaultDependencies=no
 Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
@@ -127,5 +131,14 @@ echo
 echo "Installed. Checks:"
 id agy
 nft list table inet agy_egress | grep -c reject | xargs echo "reject rules:"
-sudo -n -u agy -l "$WRAPPER" >/dev/null 2>&1 || true
+# Fail if the rule did not take. Look for the rule itself in the owner's listing:
+# "may $OWNER run the wrapper as agy" is also true for an owner with broad sudo,
+# so it would pass even with a broken $SUDOERS.
+if sudo -l -U "$OWNER" 2>/dev/null | grep -qF "(agy) NOPASSWD: $WRAPPER"; then
+  echo "sudoers: $OWNER may run $WRAPPER as agy"
+else
+  echo "FAILED: sudoers does not let $OWNER run $WRAPPER as agy; check $SUDOERS" >&2
+  exit 1
+fi
+systemctl is-active --quiet agy-egress.service || { echo "FAILED: agy-egress.service is not active" >&2; exit 1; }
 echo "No relogin needed. AgyJail.ts switches to uid mode on its next call."

@@ -30,13 +30,13 @@ agent-browser snapshot
 | File | Purpose |
 |------|---------|
 | `SKILL.md` | Full skill documentation |
-| `Stories/` | YAML user story definitions for UIReviewer validation |
+| `Stories/` | YAML user story definitions for story-agent validation |
 | `Recipes/` | Parameterized Markdown workflow templates |
-| `Workflows/ReviewStories.md` | Fan out stories to parallel UIReviewers |
+| `Workflows/ReviewStories.md` | Fan out stories to parallel story agents |
 | `Workflows/Automate.md` | Load and execute recipe templates |
 | `Workflows/Update.md` | Verify browser tools are current |
 
 ## Related
 
-- [BrowserAgent](~/.claude/agents/BrowserAgent.md) — AI-driven agent-browser automation
-- [UIReviewer](~/.claude/agents/UIReviewer.md) — Structured story validation
+- Interceptor skill: verification and authenticated flows
+- `Workflows/ReviewStories.md`: parallel story validation with general-purpose agents

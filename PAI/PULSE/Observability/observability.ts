@@ -16,8 +16,7 @@
  *   GET  /api/security               — Security PATTERNS + SECURITY_RULES + audit events + hook health
  *   GET  /api/security/hooks-detail  — Hook descriptions
  *   GET  /api/onboarding/state       — Template mode flag + DA name (drives onboarding banner)
- *   POST /api/security/patterns      — PATTERNS.yaml mutations
- *   POST /api/security/rules         — SECURITY_RULES.md mutations
+ *   (POST /api/security/patterns and /rules removed 2026-10-04, SDR-security-pipeline F1: policy changes go through git)
  *   POST /api/observability/state    — Hook data ingestion
  *   POST /api/observability/events   — Hook data ingestion
  *   GET  /api/loops                  — Stub
@@ -674,140 +673,6 @@ function handleSecurityApi(): Response {
     injectionPatterns,
     promptGuardPatterns,
   })
-}
-
-// ── POST /api/security/patterns ──
-
-async function handleSecurityPatternsMutation(req: Request): Promise<Response> {
-  const yaml = require("yaml")
-
-  try {
-    const body = (await req.json()) as {
-      action: "add_pattern" | "remove_pattern" | "add_path" | "remove_path" | "edit_pattern" | "edit_path"
-      section?: string
-      tier?: string
-      pattern?: string
-      reason?: string
-      path?: string
-      index?: number
-    }
-
-    const content = readFileSync(PATTERNS_PATH, "utf-8")
-    const patterns = yaml.parse(content)
-
-    switch (body.action) {
-      case "add_pattern": {
-        if (!body.pattern || !body.reason || !body.section) {
-          return Response.json({ error: "Missing pattern, reason, or section" }, { status: 400 })
-        }
-        const section = body.section as "blocked" | "alert" | "trusted"
-        if (!patterns.bash[section]) patterns.bash[section] = []
-        patterns.bash[section].push({ pattern: body.pattern, reason: body.reason })
-        break
-      }
-      case "remove_pattern": {
-        if (body.index === undefined || !body.section) {
-          return Response.json({ error: "Missing index or section" }, { status: 400 })
-        }
-        const section = body.section as "blocked" | "alert" | "trusted"
-        if (!patterns.bash[section] || body.index >= patterns.bash[section].length) {
-          return Response.json({ error: "Invalid index" }, { status: 400 })
-        }
-        patterns.bash[section].splice(body.index, 1)
-        break
-      }
-      case "add_path": {
-        if (!body.path || !body.tier) {
-          return Response.json({ error: "Missing path or tier" }, { status: 400 })
-        }
-        const tier = body.tier as "zeroAccess" | "readOnly" | "noDelete"
-        if (!patterns.paths[tier]) patterns.paths[tier] = []
-        patterns.paths[tier].push(body.path)
-        break
-      }
-      case "remove_path": {
-        if (body.index === undefined || !body.tier) {
-          return Response.json({ error: "Missing index or tier" }, { status: 400 })
-        }
-        const tier = body.tier as "zeroAccess" | "readOnly" | "noDelete"
-        if (!patterns.paths[tier] || body.index >= patterns.paths[tier].length) {
-          return Response.json({ error: "Invalid index" }, { status: 400 })
-        }
-        patterns.paths[tier].splice(body.index, 1)
-        break
-      }
-      case "edit_pattern": {
-        if (body.index === undefined || !body.section) {
-          return Response.json({ error: "Missing index or section" }, { status: 400 })
-        }
-        const section = body.section as "blocked" | "alert" | "trusted"
-        if (!patterns.bash[section] || body.index >= patterns.bash[section].length) {
-          return Response.json({ error: "Invalid index" }, { status: 400 })
-        }
-        if (body.pattern) patterns.bash[section][body.index].pattern = body.pattern
-        if (body.reason) patterns.bash[section][body.index].reason = body.reason
-        break
-      }
-      case "edit_path": {
-        if (body.index === undefined || !body.tier || !body.path) {
-          return Response.json({ error: "Missing index, tier, or path" }, { status: 400 })
-        }
-        const tier = body.tier as "zeroAccess" | "readOnly" | "noDelete"
-        if (!patterns.paths[tier] || body.index >= patterns.paths[tier].length) {
-          return Response.json({ error: "Invalid index" }, { status: 400 })
-        }
-        patterns.paths[tier][body.index] = body.path
-        break
-      }
-      default:
-        return Response.json({ error: `Unknown action: ${body.action}` }, { status: 400 })
-    }
-
-    // Update timestamp
-    patterns.last_updated = new Date().toISOString().split("T")[0]
-
-    // Write back
-    const { writeFileSync } = require("fs")
-    const header =
-      `# PAI Security Patterns v${patterns.version}\n` +
-      `# Used by SecurityPipeline.hook.ts (PreToolUse: Bash, Edit, Write, MultiEdit)\n` +
-      `#\n` +
-      `# DESIGN: Block catastrophic ops, alert on suspicious, allow everything else.\n` +
-      `# ZERO confirm patterns — prompts cause friction. Use blocked (silent deny)\n` +
-      `# or alert (log + allow) only.\n` +
-      `#\n` +
-      `# Pattern syntax: JavaScript RegExp (case-insensitive via 'i' flag)\n` +
-      `# matchesPattern() does regex.test(fullCommand) — matches anywhere in string\n` +
-      `#\n` +
-      `# FAIL-CLOSED: Missing or corrupt PATTERNS.yaml → block ALL commands.\n` +
-      `#\n` +
-      `# Logging: All blocked/alerted events → MEMORY/SECURITY/YYYY/MM/\n` +
-      `---\n`
-    const yamlContent = yaml.stringify(patterns, { lineWidth: 0 })
-    writeFileSync(PATTERNS_PATH, header + yamlContent, "utf-8")
-
-    return Response.json({ ok: true, action: body.action })
-  } catch (e: any) {
-    console.error("[Observability] Security mutation error:", e)
-    return Response.json({ error: e.message }, { status: 500 })
-  }
-}
-
-// ── POST /api/security/rules ──
-
-async function handleSecurityRulesMutation(req: Request): Promise<Response> {
-  try {
-    const body = (await req.json()) as { content: string }
-    if (typeof body.content !== "string") {
-      return Response.json({ error: "Missing content field" }, { status: 400 })
-    }
-    const { writeFileSync } = require("fs")
-    writeFileSync(SECURITY_RULES_PATH, body.content, "utf-8")
-    return Response.json({ ok: true })
-  } catch (e: any) {
-    console.error("[Observability] Security rules mutation error:", e)
-    return Response.json({ error: e.message }, { status: 500 })
-  }
 }
 
 // ── GET /api/security/hooks-detail ──
@@ -2679,8 +2544,6 @@ export async function handleObservabilityRequest(req: Request): Promise<Response
   // ── POST routes ──
 
   if (method === "POST") {
-    if (pathname === "/api/security/patterns") return handleSecurityPatternsMutation(req)
-    if (pathname === "/api/security/rules") return handleSecurityRulesMutation(req)
 
     if (pathname === "/api/observability/state") {
       stateData = await req.text()

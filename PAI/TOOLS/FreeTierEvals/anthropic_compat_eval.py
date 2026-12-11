@@ -42,6 +42,12 @@ ENDPOINTS = {
         "model": "claude-sonnet-5-5",
         "passage_key": "api/anthropic",
     },
+    "haiku55": {
+        "name": "Claude Haiku 5.5 (Anthropic native, launched 2026-10-07)",
+        "url": "https://api.anthropic.com/v1/messages",
+        "model": "claude-haiku-5-5",
+        "passage_key": "api/anthropic",
+    },
     "opus55": {
         "name": "Claude Opus 5.5 (Anthropic native, launched 2026-09-22)",
         "url": "https://api.anthropic.com/v1/messages",

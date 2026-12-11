@@ -1,11 +1,13 @@
 /**
  * PAI Security Logger — Unified security event logging
  *
- * All security events log to MEMORY/SECURITY/YYYY/MM/ with descriptive filenames.
+ * All security events log to MEMORY/SECURITY/YYYY/MM/ with descriptive filenames
+ * (or $PAI_SECURITY_LOG_DIR/YYYY/MM/ when set, which only tests do).
  * Logging failures are silent — they must never block operations.
  */
 
 import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { paiPath } from '../lib/paths';
 import type { SecurityEvent } from './types';
 
@@ -35,7 +37,11 @@ export function logSecurityEvent(event: SecurityEvent): void {
     const ts = timestamp();
     const summary = slugify(event.reason || event.target || 'unknown');
     const filename = `security-${event.eventType}-${summary}-${ts.stamp}.jsonl`;
-    const logPath = paiPath('MEMORY', 'SECURITY', ts.year, ts.month, filename);
+    // PAI_SECURITY_LOG_DIR moves only the log, for tests (hooks/__tests__/isolate-security-log.ts):
+    // they need the real PATTERNS.yaml under PAI_DIR but must not write fake trips into the live log.
+    // It grants nothing an attacker with env control lacks already, since PAI_DIR moves it too.
+    const root = process.env.PAI_SECURITY_LOG_DIR || paiPath('MEMORY', 'SECURITY');
+    const logPath = join(root, ts.year, ts.month, filename);
     const dir = logPath.substring(0, logPath.lastIndexOf('/'));
 
     if (!existsSync(dir)) {

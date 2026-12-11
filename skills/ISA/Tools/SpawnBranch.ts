@@ -12,7 +12,7 @@
  * Exit: 0 spawned (or dry-run printed) · 1 usage/branch error · 2 I/O error
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { basename, dirname, join } from "path";
+import { basename, dirname, join, resolve } from "path";
 import { branchEntries } from "../../../hooks/lib/algorithm-v8";
 
 const argv = process.argv.slice(2);
@@ -24,12 +24,18 @@ if (argv.includes("--help") || argv.includes("-h")) {
   process.exit(0);
 }
 
-const parentPath = flag("--parent");
+// Resolved so a relative --parent (e.g. "ISA.md" from inside the slug dir) still puts
+// the child next to its parent slug, not inside it (finding 4eafee3e).
+const parentArg = flag("--parent");
+const parentPath = parentArg ? resolve(parentArg) : undefined;
 const branchId = flag("--branch")?.toUpperCase();
 if (!parentPath || !branchId) die("usage: SpawnBranch.ts --parent <ISA.md> --branch B<n> [--desc kebab] [--dry-run]");
 if (!existsSync(parentPath!)) die(`parent ISA not found: ${parentPath}`);
 
 const parent = readFileSync(parentPath!, "utf8");
+// SpawnBranch records the branch in the parent's frontmatter, so it needs one; say so
+// instead of crashing on a lightweight criteria file (finding 8bf8f774).
+if (!/^---\n[\s\S]*?\n---/.test(parent)) die(`${parentPath} has no YAML frontmatter; SpawnBranch needs a full ISA (IsaFormat.md), not a lightweight criteria file`);
 const entry = branchEntries(parent).find((b) => b.id === branchId);
 if (!entry) die(`${branchId} not found under ## Branches in ${parentPath}`);
 if (entry!.resolved) die(`${branchId} is already resolved (spawned/filed/dropped): nothing to spawn`);
@@ -38,7 +44,11 @@ if (entry!.resolved) die(`${branchId} is already resolved (spawned/filed/dropped
 function answer(text: string, n: number): string | null {
   const m = text.replace(/\n\s*/g, " ").match(new RegExp(String.raw`\(${n}\)\s*(.*?)(?=\s*\(${n + 1}\)|\*\*spawned|$)`));
   // Drop the answer's own label ("Change:", "Excluded:", "Wrong if ..."), keeping the substance.
-  return m ? m[1].replace(/\*\*/g, "").trim().replace(/^[A-Za-z ]+:\s*/, "").replace(/^wrong (?:to build )?if\s+/i, "") : null;
+  // Only the known scope labels are stripped: a generic "words:" prefix also ate real
+  // content such as "Fix bug: ..." (finding 6ab4ef74).
+  return m ? m[1].replace(/\*\*/g, "").trim()
+    .replace(/^(?:changes?|what changes|wrong(?: to build)?(?: if)?|how (?:it )?could (?:this|it) be wrong|excluded|exclusions?|out of scope|evidence)\s*:\s*/i, "")
+    .replace(/^wrong (?:to build )?if\s+/i, "") : null;
 }
 const [change, wrong, excluded, evidence] = [1, 2, 3, 4].map((n) => answer(entry!.text, n));
 const missing = ["(1) change", "(2) how it could be wrong", "(3) excluded", "(4) evidence"].filter((_, i) => ![change, wrong, excluded, evidence][i]);
@@ -101,10 +111,17 @@ ${entry!.text.split("\n").map((l) => `  > ${l}`).join("\n")}
 // Parent: mark the entry, then add the slug to `branches:` (create the field after `updated:` if absent).
 const firstLine = entry!.text.split("\n")[0];
 let updated = parent.replace(firstLine, `${firstLine} **spawned: \`${slug}\`**`);
-const fm = updated.match(/^---\n[\s\S]*?\n---/)![0];
+const fm = updated.match(/^---\n[\s\S]*?\n---/)![0]; // checked above
+// Three shapes: inline list, block list ("branches:" then "  - x" lines), or absent. Absent
+// goes after updated: when there is one, else just before the closing ---; the old code
+// silently skipped it without updated: and duplicated the key for a block list (e780691b).
 const withBranches = /^branches:\s*\[(.*)\]\s*$/m.test(fm)
   ? fm.replace(/^branches:\s*\[(.*)\]\s*$/m, (_, list: string) => `branches: [${[...list.split(",").map((s) => s.trim()).filter(Boolean), slug].join(", ")}]`)
-  : fm.replace(/^(updated:.*)$/m, `$1\nbranches: [${slug}]`);
+  : /^branches:\s*$/m.test(fm)
+    ? fm.replace(/^(branches:\s*\n(?:[ \t]+-.*\n?)*)/m, (block: string) => `${block.replace(/\n?$/, "\n")}  - ${slug}\n`).replace(/\n\n---$/, "\n---")
+    : /^updated:.*$/m.test(fm)
+      ? fm.replace(/^(updated:.*)$/m, `$1\nbranches: [${slug}]`)
+      : fm.replace(/\n---$/, `\nbranches: [${slug}]\n---`);
 updated = updated.replace(fm, withBranches);
 
 if (argv.includes("--dry-run")) {

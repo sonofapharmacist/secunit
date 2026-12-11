@@ -6,6 +6,8 @@
  */
 
 import { parse } from "smol-toml"
+import { claudeJobArgs, claudeJobEnv } from "./claude-job"
+export { claudeJobArgs, claudeJobEnv }
 import { join } from "path"
 import { rename } from "fs/promises"
 
@@ -280,18 +282,10 @@ export async function spawnClaude(prompt: string, opts: { model: string; timeout
   // Flag set mirrors Inference.ts: --tools '' and --setting-sources '' keep the
   // subprocess lightweight (no hooks, no CLAUDE.md auto-discovery), so we still
   // get the cost-reduction benefit --bare was intended to provide.
-  const args = [
-    "--print",
-    "--model", opts.model,
-    "--tools", "",
-    "--output-format", "text",
-    "--setting-sources", "",
-    "--system-prompt", "",
-  ]
+  const args = claudeJobArgs(opts.model)
   const claudePath = Bun.which("claude") ?? join(process.env.HOME ?? "~", ".local", "bin", "claude")
 
-  const env: Record<string, string> = { ...process.env, HOME: process.env.HOME ?? "" } as Record<string, string>
-  delete env.ANTHROPIC_API_KEY
+  const env = claudeJobEnv(process.env)
 
   const proc = Bun.spawn([claudePath, ...args], {
     stdin: new Blob([prompt]),

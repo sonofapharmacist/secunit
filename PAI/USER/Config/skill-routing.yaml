@@ -1,5 +1,5 @@
 version: 1
-decision_date: 2026-12-11
+decision_date: 2026-12-12
 description: >
   Skill-level routing preferences. Each skill declares its preferred inference
   tier

@@ -63,11 +63,46 @@ export function parseRobots(text: string): Groups {
   return groups;
 }
 
+/**
+ * RFC 9309 match without regex backtracking: the pattern is anchored at the start of the path,
+ * `*` matches any run of characters (possibly empty), a trailing `$` (stripped here) anchors the
+ * end of the path, and every other character is literal. Split on `*` and place the literal
+ * pieces left to right with `indexOf`: the first piece sits at index 0 unless the pattern starts
+ * with a star; each middle piece takes its earliest slot after the previous piece's end (any
+ * other valid placement only has less room left, so earliest is sufficient); and the last piece
+ * must sit exactly at the end when the pattern is end-anchored, unless a trailing star absorbs
+ * the remainder. Each search starts where the previous one ended, so a hostile multi-star pattern
+ * runs in time linear in the path length times the star count instead of exponentially in stars.
+ */
 function patternMatches(pattern: string, path: string): boolean {
   const anchored = pattern.endsWith("$");
   const body = anchored ? pattern.slice(0, -1) : pattern;
-  const regex = body.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
-  return new RegExp(`^${regex}${anchored ? "$" : ""}`).test(path);
+  const pieces = body.split("*").filter((piece) => piece !== "");
+  if (pieces.length === 0) return !anchored || body !== "" || path === ""; // stars only (or an empty pattern)
+  const endAnchored = anchored && !body.endsWith("*"); // a trailing star absorbs the remainder
+  const leadingStar = body.startsWith("*");
+  const first = pieces[0]!;
+  let pos: number;
+  if (leadingStar) {
+    pos = path.indexOf(first);
+    if (pos < 0) return false;
+    pos += first.length;
+  } else {
+    if (!path.startsWith(first)) return false;
+    pos = first.length;
+  }
+  for (let i = 1; i < pieces.length - 1; i++) {
+    const index = path.indexOf(pieces[i]!, pos);
+    if (index < 0) return false;
+    pos = index + pieces[i]!.length;
+  }
+  const last = pieces[pieces.length - 1]!;
+  if (pieces.length === 1) return !endAnchored || (leadingStar ? path.endsWith(last) : pos === path.length);
+  if (endAnchored) {
+    const at = path.length - last.length;
+    return at >= pos && path.slice(at) === last;
+  }
+  return path.indexOf(last, pos) >= 0;
 }
 
 export interface RobotsDecision {

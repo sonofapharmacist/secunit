@@ -52,7 +52,9 @@ export function parseTarget(raw: string, policy: TargetPolicy = DEFAULT_POLICY):
     // Credentials in a URL leak into logs and Referer headers; nothing legitimate needs them here.
     throw new Refusal("URLs with embedded credentials are refused", "url");
   }
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  // WHATWG URL keeps a trailing dot on domain hosts (the fully-qualified spelling); it names the same
+  // host, so normalize it away before the address and refusal checks can be spelling-defeated.
+  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.+$/, "");
   if (!host) throw new Refusal("URL has no host", "url");
   const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
   if (!policy.allowedPorts.has(port)) throw new Refusal(`port ${port} is refused (only 80 and 443)`, "port");

@@ -55,6 +55,10 @@ describe("checkHostPolicy refuses Reddit (ISC-4)", () => {
   const reddit = [
     "https://www.reddit.com/r/programming/", "https://reddit.com/", "https://old.reddit.com/r/x/comments/abc/",
     "https://new.reddit.com/", "https://redd.it/abc123", "https://i.redd.it/x.png", "https://WWW.REDDIT.COM/",
+    // Fully-qualified spelling (trailing dot) must refuse exactly like the bare spelling.
+    "https://www.reddit.com./r/x", "https://reddit.com./", "https://redd.it./abc",
+    "https://old.reddit.com./r/x/comments/abc/", "https://WWW.REDDIT.COM./", "https://i.redd.it./x.png",
+    "https://reddit.com.:443/", "https://reddit.com../",
   ];
   for (const url of reddit) {
     test(url, () => {
@@ -63,6 +67,9 @@ describe("checkHostPolicy refuses Reddit (ISC-4)", () => {
       expect(r.message).toContain("paste");
     });
   }
-  const notReddit = ["https://notreddit.com/", "https://reddit.com.evil.example/", "https://example.com/reddit.com"];
+  const notReddit = [
+    "https://notreddit.com/", "https://reddit.com.evil.example/", "https://example.com/reddit.com",
+    "https://notreddit.com./", "https://reddit.com.evil.example./", "https://example.com./",
+  ];
   for (const url of notReddit) test(`not refused: ${url}`, () => expect(() => checkHostPolicy(parseTarget(url))).not.toThrow());
 });

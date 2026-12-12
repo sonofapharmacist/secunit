@@ -1367,7 +1367,7 @@
     "voiceClone": ""
   },
   "pai": {
-    "version": "0.10.0",
+    "version": "0.11.0",
     "algorithmVersion": "8.0.0",
     "repoUrl": "https://github.com/sonofapharmacist/secunit"
   },

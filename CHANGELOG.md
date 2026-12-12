@@ -8,6 +8,17 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [0.12.0] — 2026-12-12
+
+Three security fixes for Whetstone, the optional page reader added in 0.11.0. Update if you installed it. If you also set up the kernel jail, rerun `sudo bash ~/.claude/PAI/TOOLS/whetstone/scripts/install-jail.sh`, because the jail runs its own copy of the code.
+
+### Security
+- **curl no longer expands brackets and braces in URLs.** URL parsing leaves `[]` (and `{}` in queries) as typed, and curl treated them as patterns. `/priv[a-a]te` passed a robots.txt rule for `/private` and then requested `/private`, and one URL could turn into many requests. Whetstone now passes `--globoff`. The address check was not affected: every request stayed pinned to the checked address.
+- **A trailing dot no longer gets past the Reddit refusal.** `www.reddit.com.` names the same host as `www.reddit.com` but didn't match the rule. Trailing dots are now removed before any host check.
+- **A hostile robots.txt can't hang the fetch.** Rules with several `*` wildcards became a regular expression with runaway backtracking: five wildcards against a 200-character path took over 3 seconds, and each extra one multiplied that. Matching is now a plain left-to-right search with the same results.
+
+---
+
 ## [0.11.0] — 2026-12-11
 
 Ten weeks of hardening, plus one new tool. A security design review of the hook pipeline closed five findings, including outbound connectors that could send without a prompt and Bash commands that could write to the security hooks themselves. Whetstone, a jailed page reader for headless hosts, now ships as an optional part of the install. Several tools that used to report success on empty or failed work now say so instead.

@@ -113,6 +113,8 @@ export function curlArgv(bin: string, target: Target, ip: string, remainingMs: n
     ...(headersOnStdin ? ["-H", "@-"] : []),
     // No --max-filesize: it aborts with no body when Content-Length is large. The cap is enforced on the
     // decompressed stream in runCurl, which kills curl at maxBytes.
+    "--globoff", // WHATWG URL leaves [] (and {} in queries) unencoded; without this curl would glob-expand
+    // the URL after the policy and robots checks ran on the unexpanded form.
     "--",
     target.url.href,
   ];

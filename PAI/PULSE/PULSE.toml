@@ -85,7 +85,8 @@ timeout_ms = 1800000
 # 2026-12-06, when agy dropped gemini-3.8-flash) — workload bench, 6 use cases x 10 cases x 1 rep (~60 jailed
 # agy calls + ~60 Haiku judge calls). Sunday 03:00 so it stays clear of the weekday TLDR run
 # that shares the AI Pro quota (a full 5-rep run is ~300 calls, near the ~266-call ceiling).
-# Exit 1 + Pulse notify if any use case drops below USER/Evals/WorkloadBench/canary-floors.yaml.
+# Exit 1 + Pulse P1 if any use case drops below USER/Evals/WorkloadBench/canary-floors.yaml; exit 4 + P2 if
+# an outage (quota, dead model ID) left a use case without a result.
 # ISA: MEMORY/WORK/20260923-105803_workload-bench-gemini-38-flash (ISC-12, ISC-13).
 [[job]]
 name = "workload-bench-flash-canary"

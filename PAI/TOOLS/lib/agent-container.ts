@@ -56,6 +56,18 @@ export async function docker(args: string[], timeoutMs: number, killName?: strin
   return { status: timedOut ? null : status, stdout, stderr, timedOut };
 }
 
+/**
+ * Run a task's dependency install. A healthy one takes seconds, but two hung for ten minutes on
+ * 2026-12-13, so it gets a short limit and a second try.
+ */
+export async function runSetup(ws: string, setup: string, name: string, timeoutMs = 3 * 60_000): Promise<DockerResult> {
+  const once = () => docker(["run", "--rm", "--name", name, ...SETUP_ARGS, "-v", `${ws}:/work`, AGENT_IMAGE, "bash", "-lc", `${setup} 2>&1`], timeoutMs, name);
+  const first = await once();
+  if (first.status === 0) return first;
+  const second = await once();
+  return { ...second, stdout: `${first.stdout}\n--- ${first.timedOut ? "timed out" : `exited ${first.status}`}, second try ---\n${second.stdout}` };
+}
+
 export interface AgentRun {
   status: number | null; timedOut: boolean; wall_s: number; transcript: string; stderr: string;
   num_turns: number | null; input_tokens: number | null; output_tokens: number | null;

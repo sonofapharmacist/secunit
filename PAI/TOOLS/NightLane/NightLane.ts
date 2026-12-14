@@ -6,7 +6,7 @@
  * then the planner (Planner.ts: a Sonnet session turns new findings into proven tasks), then `run`.
  * `run` evicts prod on your-inference-host, starts
  * one Qwen3.8 server per V100, drains the queue through Qwen Code containers (agent egress: the
- * model servers only), grades each task offline, restores prod and verifies it, and writes
+ * model servers only), grades each task offline, retries a failure once with what went wrong, restores prod and verifies it, and writes
  * MEMORY/STATE/night-lane/<date>.json for the 07:02 digest. Patches are never applied here.
  *
  * Safety: a dead-man timer on your-inference-host (root, systemd-run) restores prod 15 min after the window even
@@ -19,8 +19,13 @@
  *        [--acceptance <dir>] [--acceptance-cmd "<cmd>"] [--setup "<cmd>"] [--paths a,b]
  *        [--max-wall <min>] [--priority <n>] [--by <who>]
  *   bun NightLane.ts enqueue --workspace <dir> --name <slug> ...      (plain dir, e.g. eval tasks)
- *   bun NightLane.ts list | status | pause | resume | cancel <id> | requeue <id>
+ *   bun NightLane.ts list | status | pause | resume | cancel <id> | requeue <id>   (requeue starts over: it
+ *        drops the verdict and reopens the findings an accept closed)
  *   bun NightLane.ts report [date]                                     (results + patch paths)
+ *   bun NightLane.ts accept <id> --commit <sha> [--edited | --reference]   (the patch was used: as is, after
+ *        edits, or the planner's own fix instead; closes the task's review findings as fixed)
+ *   bun NightLane.ts reject <id> --reason "<why>"                      (not used; its findings stay open, or reopen after an accept)
+ *   bun NightLane.ts stats                                             (how much of the lane's work gets used)
  *   bun NightLane.ts start                                             (Pulse 00:00: spawns `night`)
  *   bun NightLane.ts night [--no-review] [--no-planner]                 (review → planner → run, in order)
  *   bun NightLane.ts plan                                              (planner only, no lane run)
@@ -30,13 +35,17 @@
  *   bun NightLane.ts deploy                                            (copy inference-host/*.sh to your-inference-host)
  */
 
-import { appendFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { homedir } from "os";
-import { docker, runAgent, runOffline, AGENT_IMAGE, CONTAINER_LIMITS, SETUP_ARGS } from "../lib/agent-container";
+import { docker, runAgent, runOffline, runSetup, AGENT_IMAGE, CONTAINER_LIMITS } from "../lib/agent-container";
 import { localInferenceOrigin } from "../FreeTierEvals/local_host";
 import { plan, type PlannerReport, type StagedTask } from "./Planner";
-import { afterRun, classify, GRADE_MARGIN_MIN, pickNext, slugify, windowEnd, type LaneReport, type Outcome, type Task } from "./lane";
+import { afterRun, attemptDir, classify, GRADE_MARGIN_MIN, outcomeLabel, pickNext, recordRun, retryTonight, slugify, windowEnd, type LaneReport, type Outcome, type Task } from "./lane";
+import { retryFeedback, retrySection } from "./retry";
+import { gradeTypes, typeBaseline, typesFooter } from "./types";
+import { belowBar, closable, laneStats, rate, undoAccept, verdictProblem, type Verdict } from "./verdict";
+import { loadQueue, saveQueue, setStatus as setFindingStatus, type Finding } from "../lib/review-queue";
 
 const HOME = homedir();
 const PAI = process.env.PAI_DIR ?? join(HOME, ".claude", "PAI");
@@ -95,9 +104,12 @@ function saveTask(t: Task) {
   writeFileSync(join(QUEUE, t.id, "task.json"), JSON.stringify(t, null, 2) + "\n");
 }
 
+const referencePatch = (id: string) => join(QUEUE, id, "reference.patch");
+
 interface EnqueueOpts {
   name?: string; promptFile?: string; verify?: string; repo?: string; workspace?: string; paths?: string[];
   acceptance?: string; acceptanceCmd?: string; setup?: string; maxWall?: number; priority?: number; by?: string;
+  findingIds?: string[]; reference?: string; referenceTypes?: string;
 }
 
 function enqueue() {
@@ -124,6 +136,7 @@ function enqueueTask(cfg: Config, o: EnqueueOpts): string {
     acceptance_cmd: o.acceptanceCmd, has_acceptance: !!o.acceptance, setup: o.setup,
     max_wall_min: o.maxWall ?? 25, priority: o.priority ?? 0,
     enqueued_by: o.by ?? "claude", enqueued_at: new Date().toISOString(), attempts: 0, status: "queued", history: [],
+    finding_ids: o.findingIds, reference_types: o.referenceTypes,
   };
   mkdirSync(join(QUEUE, id), { recursive: true });
   try {
@@ -146,6 +159,8 @@ function enqueueTask(cfg: Config, o: EnqueueOpts): string {
       t.workspace = "workspace";
     }
     if (t.has_acceptance) cpSync(expand(o.acceptance!), join(QUEUE, id, "acceptance"), { recursive: true });
+    // Beside acceptance/, never inside it: only acceptance/ is ever mounted in a container.
+    if (o.reference) cpSync(o.reference, referencePatch(id));
     saveTask(t);
   } catch (e) {
     rmSync(join(QUEUE, id), { recursive: true, force: true });
@@ -166,22 +181,84 @@ function list() {
 function setStatus(id: string | undefined, status: Task["status"], resetAttempts = false) {
   if (!id || !existsSync(join(QUEUE, id, "task.json"))) throw new Error(`no task ${id}`);
   const t = JSON.parse(readFileSync(join(QUEUE, id, "task.json"), "utf-8")) as Task;
-  saveTask({ ...t, status, attempts: resetAttempts ? 0 : t.attempts });
+  // A requeue is a fresh start: no feedback, so the old patch isn't applied either.
+  // It also loses its verdict, which was about the old patch.
+  if (resetAttempts) { updateFindings(t, undefined); saveTask({ ...t, status, attempts: 0, feedback: undefined, verdict: undefined }); }
+  else saveTask({ ...t, status });
   console.log(`${id}: ${status}`);
+}
+
+/** Findings a task fixes. Tasks queued before 2026-12-13 don't carry them; planned.jsonl does. */
+function findingIds(t: Task): string[] {
+  if (t.finding_ids) return t.finding_ids;
+  const p = join(LANE, "planned.jsonl");
+  if (!existsSync(p)) return [];
+  return readFileSync(p, "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { finding_id: string; task_id: string | null })
+    .filter((r) => r.task_id === t.id).map((r) => r.finding_id);
+}
+
+/** Bring the review queue in line with a task's new verdict: reopen what its last accept closed, then close what this one fixed. */
+function updateFindings(t: Task, v: Verdict | undefined) {
+  const path = join(PAI, "MEMORY", "STATE", "code-review-queue.jsonl"), ids = findingIds(t), now = new Date().toISOString();
+  const show = (f: Finding) => `    ${f.id.slice(0, 8)} ${f.severity} ${f.repo} ${f.file}:${f.line ?? "?"} ${f.description.slice(0, 100)}`;
+  let { queue, reopened } = undoAccept(loadQueue(path), ids, t.verdict, now);
+  let closed: Finding[] = [];
+  if (v?.commit) {
+    const repos = config().review_repos;
+    const { close, elsewhere } = closable(queue, ids, (f) => !!t.repo && !!repos[f.repo] && expand(repos[f.repo]!) === t.repo);
+    for (const f of close) queue = setFindingStatus(queue, f.id, "fixed", { by: "night-lane", commit: v.commit }, v.at);
+    closed = close;
+    if (elsewhere.length) console.log(`  left open, not in ${t.repo}:\n${elsewhere.map(show).join("\n")}`);
+  }
+  if (!reopened.length && !closed.length) return;
+  saveQueue(path, queue);
+  const back = reopened.filter((f) => !closed.some((c) => c.id === f.id));
+  if (back.length) console.log(`  reopened:\n${back.map(show).join("\n")}`);
+  if (closed.length) console.log(`  closed as fixed:\n${closed.map(show).join("\n")}`);
+}
+
+/** Record whether a patch was used. An accept also closes the task's open findings as fixed by that commit; a reject undoes that. */
+function judge(id: string | undefined, v: Verdict) {
+  const t = loadTasks().find((x) => x.id === id);
+  if (!t) throw new Error(`no task ${id}`);
+  const problem = verdictProblem(t, v);
+  if (problem) throw new Error(problem);
+  if (v.commit && t.repo) {
+    const c = sh(["git", "-C", t.repo, "rev-parse", "--short", "--verify", `${v.commit}^{commit}`]);
+    if (!c.ok) throw new Error(`${v.commit} is not a commit in ${t.repo}`);
+    v.commit = c.out.trim();
+  }
+  saveTask({ ...t, verdict: v });
+  console.log(`${t.id}: ${v.kind}${v.commit ? ` (${v.commit})` : ""}`);
+  updateFindings(t, v);
+}
+
+function stats() {
+  const tasks = loadTasks(), s = laneStats(tasks);
+  console.log(`${rate(s)}: ${s.accepted} as written, ${s.edited} after edits`);
+  console.log(`not used: ${s.rejected} rejected, ${s.reference} replaced by the planner's fix, ${s.parked} failed twice`);
+  if (belowBar(s)) console.log("⚠ under the trial's 50% bar: time to stop or change the lane");
+  const todo = tasks.filter((t) => t.repo && t.status === "done" && !t.verdict);
+  if (todo.length) console.log(`no verdict yet:\n${todo.map((t) => `  ${t.id}`).join("\n")}`);
 }
 
 function report(date = localDate()) {
   const p = join(STATE_DIR, `${date}.json`);
   if (!existsSync(p)) return console.log(`no night-lane report for ${date}`);
   const r = JSON.parse(readFileSync(p, "utf-8")) as LaneReport;
-  if (r.planner) console.log(`planner: ${r.planner.enqueued.length} queued from ${r.planner.findings} finding(s), ${r.planner.rejected} rejected${r.planner.error ? `, ERROR ${r.planner.error}` : ""}${r.planner.enqueued.length ? `: ${r.planner.enqueued.join(", ")}` : ""}`);
+  if (r.planner) console.log(`planner: ${r.planner.enqueued.length} queued from ${r.planner.findings} finding(s), ${r.planner.rejected} rejected${r.planner.deferred ? `, ${r.planner.deferred} held for a later night` : ""}${r.planner.error ? `, ERROR ${r.planner.error}` : ""}${r.planner.enqueued.length ? `: ${r.planner.enqueued.join(", ")}` : ""}`);
   if (r.skipped) return console.log(`${date}: skipped (${r.skipped})`);
   console.log(`${date}: ${r.started} → ${r.ended}  restore: ${r.restore?.ok ? "ok" : `FAILED ${r.restore?.detail}`}`);
+  const byId = new Map(loadTasks().map((t) => [t.id, t]));
   for (const t of r.tasks) {
-    const dir = join(RESULTS, date, t.id);
-    console.log(`  ${t.outcome.padEnd(7)} ${t.id.padEnd(44)} ${Math.round(t.wall_s)}s${t.timed_out ? " (hit wall)" : ""}  +${t.patch_lines} lines`);
+    const dir = join(RESULTS, date, t.dir ?? t.id), task = byId.get(t.id);
+    console.log(`  ${outcomeLabel(t).padEnd(7)} ${t.id.padEnd(44)} ${Math.round(t.wall_s)}s${t.timed_out ? " (hit wall)" : ""}  +${t.patch_lines} lines${t.types ? `  types: ${t.types}` : ""}${t.attempt && t.attempt > 1 ? `  (attempt ${t.attempt})` : ""}`);
     console.log(`          ${dir}/patch.diff`);
+    if (t.fallback) console.log(`          failed twice. The planner's own fix passes the hidden tests (types: ${task?.reference_types || "not checked"}):\n          ${referencePatch(t.id)}`);
+    if (task?.verdict) console.log(`          verdict: ${task.verdict.kind}${task.verdict.reason ? ` (${task.verdict.reason})` : ""}`);
   }
+  if (r.tasks.some((t) => outcomeLabel(t) === "green*")) console.log("  green* = passed, but the agent hit its time limit before finishing: review closely");
+  if (r.tasks.some((t) => { const k = byId.get(t.id); return k && !k.verdict && k.status !== "queued"; })) console.log("  After reviewing: accept <id> --commit <sha> [--edited | --reference], or reject <id> --reason \"...\"");
 }
 
 // ---------------------------------------------------------------- preflight
@@ -234,9 +311,10 @@ async function runPlanner(cfg: Config): Promise<PlannerReport> {
   const repoByLabel = Object.fromEntries(Object.entries(cfg.review_repos).map(([k, v]) => [k, expand(v)]));
   return plan({
     pai: PAI, repoByLabel, allowedRepos: cfg.repos.map(expand), date: localDate(), cache: CACHE, log,
-    enqueue: (dir: string, t: StagedTask) => enqueueTask(cfg, {
+    enqueue: (dir: string, t: StagedTask, referenceTypes: string) => enqueueTask(cfg, {
       name: t.name, promptFile: join(dir, "prompt.md"), verify: t.verify, repo: t.repo, paths: t.paths,
       acceptance: join(dir, "acceptance"), acceptanceCmd: t.acceptance_cmd, setup: t.setup, priority: 0, by: "planner",
+      findingIds: [t.finding_id, ...(t.also_fixes ?? [])], reference: join(dir, "reference.patch"), referenceTypes,
     }),
   });
 }
@@ -252,7 +330,7 @@ async function night() {
     if (!flag("no-review")) { log("step 1: nightly review"); try { review(cfg); } catch (e) { log(`review failed: ${e}`); } }
     if (!flag("no-planner") && !existsSync(PAUSED)) {
       log("step 2: planner");
-      try { planner = await runPlanner(cfg); } catch (e) { planner = { findings: 0, enqueued: [], rejected: [], skipped: 0, error: String(e) }; log(`planner failed: ${e}`); }
+      try { planner = await runPlanner(cfg); } catch (e) { planner = { findings: 0, enqueued: [], rejected: [], skipped: 0, deferred: 0, setupFailed: 0, error: String(e) }; log(`planner failed: ${e}`); }
     }
     log("step 3: lane");
     await runNight(planner);
@@ -341,10 +419,22 @@ async function notify(title: string, message: string) {
 
 // ---------------------------------------------------------------- one task
 
-const FOOTER = (verify: string) => `
+const FOOTER = (verify: string, types: string) => `
 
 ---
-You are working in /work, a snapshot of the repository. Make the change described above, then make sure \`${verify}\` passes. Leave your changes in the working tree; do not commit. There is no network access apart from the model; dependencies are already installed.`;
+You are working in /work, a snapshot of the repository. Make the change described above, then make sure \`${verify}\` passes.${types} Leave your changes in the working tree; do not commit. There is no network access apart from the model; dependencies are already installed.`;
+
+/** Where the earlier patch sits in /work for the moment it takes to apply it. */
+const PRIOR_DIR = ".nl-prior";
+
+/** Apply a patch inside the offline container, because it is the agent's own output. All or nothing: returns why it failed, or null. */
+async function applyPatch(ws: string, patch: string, mount: string, name: string): Promise<string | null> {
+  mkdirSync(join(mount, PRIOR_DIR), { recursive: true });
+  cpSync(patch, join(mount, PRIOR_DIR, "p.patch"));
+  const a = await runOffline(ws, `git apply --whitespace=nowarn ${PRIOR_DIR}/p.patch 2>&1; s=$?; rm -rf ${PRIOR_DIR}; exit $s`, 60_000, { name, overlay: mount });
+  rmSync(join(ws, PRIOR_DIR), { recursive: true, force: true }); // if the container was killed before its own cleanup
+  return a.status === 0 ? null : a.stdout.trim().slice(0, 200) || (a.timedOut ? "timed out" : `exit ${a.status}`);
+}
 
 /** Agent containers: model servers only (via the proxy), no caps, read-only root, bounded resources. */
 const AGENT_ARGS = ["--network", NET, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -354,7 +444,8 @@ const AGENT_ARGS = ["--network", NET, "--cap-drop", "ALL", "--security-opt", "no
 let stopping = false;
 
 async function runTask(cfg: Config, t: Task, port: number, date: string, deadline: number) {
-  const work = join(CACHE, "work", date, t.id), ws = join(work, "ws"), gitDir = join(work, "git"), out = join(RESULTS, date, t.id);
+  const work = join(CACHE, "work", date, t.id), ws = join(work, "ws"), gitDir = join(work, "git"), clean = join(work, "clean");
+  const dir = attemptDir(t.id, (n) => existsSync(join(RESULTS, date, n))), out = join(RESULTS, date, dir);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(ws, { recursive: true });
   mkdirSync(out, { recursive: true });
@@ -385,11 +476,10 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
   // 2. Setup (network allowed, no agent). It may add untracked/ignored files (node_modules), but it
   //    must not modify tracked files, or the patch's hunks wouldn't apply to the real repo.
   if (!infra && t.setup) {
-    const name = `nl-setup-${t.id}`;
-    const s = await docker(["run", "--rm", "--name", name, ...SETUP_ARGS, "-v", `${ws}:/work`, AGENT_IMAGE, "bash", "-lc", `${t.setup} 2>&1`], 10 * 60_000, name);
+    const s = await runSetup(ws, t.setup, `nl-setup-${t.id}`);
     writeFileSync(join(out, "setup.log"), s.stdout.slice(-20_000));
     const touched = git("diff", "--name-only", snapshot).out.trim();
-    if (s.status !== 0) infra = `setup exited ${s.status}`;
+    if (s.status !== 0) infra = s.timedOut ? "setup timed out" : `setup exited ${s.status}`;
     else if (touched) infra = `setup modified tracked files (${touched.split("\n").slice(0, 3).join(", ")}); use a frozen/no-write install`;
     // Anything else setup wrote (a generated lockfile, build output) goes into the base, not the patch.
     git("add", "-A");
@@ -397,11 +487,32 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
   }
   const base = git("rev-parse", "HEAD").out.trim();
 
+  // Type errors the project already has, so grading can tell them from new ones.
+  const tsKeep = join(work, "tsconfig");
+  const types0 = infra || stopping ? "not run" : await typeBaseline(ws, t.paths, tsKeep, (p) => existsSync(join(ws, p)), `nl-grade-${t.id}-t0`);
+
+  // Grading happens in this copy, made before the agent starts, with only the patch added. What gets graded
+  // is then exactly what gets reviewed: edits to node_modules or other ignored files, which a patch doesn't
+  // show, can't help a task pass (finding 39354511).
+  if (!infra && !stopping) {
+    const c = sh(["cp", "-a", "--reflink=auto", ws, clean]);
+    if (!c.ok) infra = `grading copy: ${c.err.trim().slice(0, 200)}`;
+  }
+
+  // A retry picks up from the failed attempt's patch; if it doesn't apply, the attempt starts from the original code.
+  const prior = join(QUEUE, t.id, "prior.patch");
+  let applied = false;
+  if (!infra && !stopping && t.feedback && existsSync(prior) && statSync(prior).size > 0) {
+    const why = await applyPatch(ws, prior, join(work, "prior"), `nl-grade-${t.id}-p`);
+    applied = !why;
+    log(`${t.id}: attempt ${t.attempts + 1}, earlier patch ${applied ? "applied" : `not applied: ${why}`}`);
+  }
+
   // 3. Agent. Its wall clock leaves room for grading before the deadline.
   const maxWall = Math.min(t.max_wall_min, Math.floor((deadline - Date.now()) / 60_000) - GRADE_MARGIN_MIN);
   if (!infra && maxWall < 5) infra = "no time left in the window";
   const run = infra || stopping ? null : await runAgent({
-    ws, qcfg: join(work, "qcfg"), name: `nl-agent-${t.id}`, prompt: t.prompt + FOOTER(t.verify),
+    ws, qcfg: join(work, "qcfg"), name: `nl-agent-${t.id}`, prompt: t.prompt + (t.feedback ? retrySection(t.feedback, applied) : "") + FOOTER(t.verify, typesFooter(types0)),
     model: cfg.model_alias, baseUrl: `http://${PROXY}:${port}/v1`, maxWall: `${maxWall}m`,
     hardTimeoutMs: (maxWall + 3) * 60_000, dockerArgs: AGENT_ARGS,
   });
@@ -409,40 +520,57 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
 
   // 4. Patch: everything in the workspace (tracked or new, ignored files excluded) vs the base.
   git("add", "-A");
-  const patch = git("diff", "--cached", "--binary", base).out;
-  writeFileSync(join(out, "patch.diff"), patch);
+  const patchFile = join(out, "patch.diff");
+  git("diff", "--cached", "--binary", `--output=${patchFile}`, base); // straight to disk: a string would mangle non-UTF-8 text
+  const patch = existsSync(patchFile) ? readFileSync(patchFile, "utf-8") : "";
   const patch_lines = patch.split("\n").filter((l) => /^[+-](?![+-])/.test(l)).length;
   // A repo the agent created inside /work lands as a gitlink, not its files: flag it for review.
   const nested_repo = /^new file mode 160000/m.test(patch);
 
-  // 5. Grade offline: the task's verify, then hidden acceptance tests (overlaid in-container).
-  let verifyOk = false, acceptanceOk: boolean | null = null;
+  // 5. Grade the patch offline, in the clean copy: new type errors, the task's verify, then hidden acceptance
+  //    tests (overlaid in-container). Types go first, before any of the agent's own code has run there.
+  let verifyOk = false, acceptanceOk: boolean | null = null, typesOk: boolean | null = null, types = "n/a: not run";
+  let typeErrors: string[] = [], verifyLog = "", acceptanceLog = "";
+  if (!infra && run && !stopping && patch) {
+    const why = await applyPatch(clean, patchFile, join(work, "patch"), `nl-grade-${t.id}-d`);
+    if (why) infra = `grading: the patch doesn't apply to a clean copy: ${why}`;
+  }
   if (!infra && run && !stopping) {
-    const v = await runOffline(ws, `${t.verify} 2>&1`, 10 * 60_000, { name: `nl-grade-${t.id}-v` });
+    const ty = await gradeTypes(clean, types0, tsKeep, `nl-grade-${t.id}-t`);
+    ({ ok: typesOk, detail: types, fresh: typeErrors } = ty);
+    if (ty.log) writeFileSync(join(out, "types.log"), ty.log.slice(-20_000));
+    const v = await runOffline(clean, `${t.verify} 2>&1`, 10 * 60_000, { name: `nl-grade-${t.id}-v` });
     writeFileSync(join(out, "verify.log"), v.stdout.slice(-20_000));
     verifyOk = v.status === 0;
+    verifyLog = v.timedOut ? `${v.stdout}\n(timed out)` : v.stdout;
     if (t.has_acceptance) {
-      const a = await runOffline(ws, `${t.acceptance_cmd ?? t.verify} 2>&1`, 10 * 60_000, { name: `nl-grade-${t.id}-a`, overlay: join(QUEUE, t.id, "acceptance") });
+      const a = await runOffline(clean, `${t.acceptance_cmd ?? t.verify} 2>&1`, 10 * 60_000, { name: `nl-grade-${t.id}-a`, overlay: join(QUEUE, t.id, "acceptance") });
       writeFileSync(join(out, "acceptance.log"), a.stdout.slice(-20_000));
       acceptanceOk = a.status === 0;
+      acceptanceLog = a.stdout;
     }
   }
+  rmSync(clean, { recursive: true, force: true }); // can be half a gigabyte of node_modules
   if (!run && !infra) infra = "stopped before the agent ran";
   // Killed by the deadline or a signal mid-task: not the model's fault, don't burn an attempt.
-  if (stopping && !infra && !(verifyOk && acceptanceOk !== false)) infra = "cut off by the deadline";
+  if (stopping && !infra && !(verifyOk && acceptanceOk !== false && typesOk !== false)) infra = "cut off by the deadline";
 
-  const outcome: Outcome = classify({ infra: !!infra, timedOut: run?.timedOut ?? false, verifyOk, acceptanceOk });
+  const outcome: Outcome = classify({ infra: !!infra, timedOut: run?.timedOut ?? false, verifyOk, acceptanceOk, typesOk });
   const wall_s = run?.wall_s ?? 0;
   if (run) writeFileSync(join(work, "transcript.json"), run.transcript); // transcripts stay in the cache, not in MEMORY
   writeFileSync(join(out, "result.json"), JSON.stringify({
     id: t.id, outcome, infra: infra || undefined, verify_ok: verifyOk, acceptance_ok: acceptanceOk,
+    types_ok: typesOk, types, type_errors: typeErrors.slice(0, 20),
     timed_out: run?.timedOut ?? false, wall_s: Math.round(wall_s), num_turns: run?.num_turns, tool_calls: run?.tool_calls,
     output_tokens: run?.output_tokens, result_excerpt: run?.result_excerpt, port, base_commit: t.base_commit,
     transcript: join(work, "transcript.json"), patch_lines, nested_repo,
   }, null, 2) + "\n");
-  saveTask(afterRun(t, outcome, date, wall_s));
-  log(`${t.id}: ${outcome} (${Math.round(wall_s)}s, +${patch_lines} lines${infra ? `, ${infra}` : ""})`);
-  return { id: t.id, outcome, wall_s, timed_out: run?.timedOut ?? false, patch_lines };
+  const failed = outcome === "red" || outcome === "timeout";
+  const next = afterRun(t, outcome, date, wall_s, failed ? retryFeedback({ timedOut: run?.timedOut ?? false, verifyOk, verifyLog, typeErrors, acceptanceOk, acceptanceLog }) : undefined);
+  if (failed) cpSync(patchFile, prior);
+  saveTask(next);
+  log(`${t.id}: ${outcomeLabel({ outcome, timed_out: run?.timedOut ?? false })} (${Math.round(wall_s)}s, +${patch_lines} lines, types ${types}${infra ? `, ${infra}` : ""})`);
+  return { next, row: { id: t.id, outcome, wall_s, timed_out: run?.timedOut ?? false, patch_lines, types, attempt: t.attempts + 1, dir, fallback: (next.status === "parked" && existsSync(referencePatch(t.id))) || undefined } };
 }
 
 // ---------------------------------------------------------------- the night
@@ -471,7 +599,7 @@ async function stopContainers() {
 
 async function runNight(planner?: PlannerReport) {
   const cfg = config();
-  const plannerSummary = planner && { findings: planner.findings, enqueued: planner.enqueued, rejected: planner.rejected.length, error: planner.error };
+  const plannerSummary = planner && { findings: planner.findings, enqueued: planner.enqueued, rejected: planner.rejected.length, deferred: planner.deferred, setup_failed: planner.setupFailed || undefined, error: planner.error };
   const date = localDate();
   const now = Date.now();
   const deadline = arg("deadline") ? Date.parse(arg("deadline")!) : windowEnd(new Date(now), cfg.window_end);
@@ -506,6 +634,8 @@ async function runNight(planner?: PlannerReport) {
       await notify("Night lane: prod restore FAILED", `${report.restore!.detail}. The dead-man timer on your-inference-host retries at its deadline; check ${cfg.ssh_host}.`);
     }
     report.ended = new Date().toISOString();
+    const { used, judged, unreviewed } = laneStats(loadTasks());
+    report.stats = { used, judged, unreviewed };
     writeReport(report);
     try { unlinkSync(LOCK); } catch { /* gone */ }
     log(`done: ${JSON.stringify(report.restore ?? "prod untouched")}`);
@@ -551,11 +681,17 @@ async function runNight(planner?: PlannerReport) {
         taken.add(t.id);
         log(`:${s.port} → ${t.id}`);
         try {
-          report.tasks.push(await runTask(cfg, t, s.port, date, deadline));
+          const { next, row } = await runTask(cfg, t, s.port, date, deadline);
+          report.tasks = recordRun(report.tasks, row);
+          if (retryTonight(next, row.outcome)) {
+            tasks[tasks.indexOf(t)] = next;
+            taken.delete(t.id);
+            log(`${t.id}: will retry tonight if time allows`);
+          }
         } catch (e) {
           log(`${t.id}: harness error ${e}`);
           saveTask(afterRun(t, "infra", date, 0));
-          report.tasks.push({ id: t.id, outcome: "infra", wall_s: 0, timed_out: false, patch_lines: 0 });
+          report.tasks = recordRun(report.tasks, { id: t.id, outcome: "infra", wall_s: 0, timed_out: false, patch_lines: 0 });
         }
       }
     }));
@@ -590,6 +726,13 @@ try {
     case "cancel": setStatus(argv[1], "cancelled"); break;
     case "requeue": setStatus(argv[1], "queued", true); break;
     case "report": report(argv[1]); break;
+    case "accept": {
+      if (flag("edited") && flag("reference")) throw new Error("--edited or --reference, not both");
+      judge(argv[1], { kind: flag("reference") ? "reference" : flag("edited") ? "edited" : "accepted", at: new Date().toISOString(), commit: arg("commit") });
+      break;
+    }
+    case "reject": judge(argv[1], { kind: "rejected", at: new Date().toISOString(), reason: arg("reason") }); break;
+    case "stats": stats(); break;
     case "start": start(); break;
     case "run": await runNight(); break;
     case "night": await night(); break;

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { aggregate, compareTable, selectRuns, SCORERS, re, type ResultRow, combine } from "./workload_bench";
+import { aggregate, checkFloors, isOutage, compareTable, selectRuns, SCORERS, re, type ResultRow, combine } from "./workload_bench";
 
 function row(case_id: string, rep: number, pass: boolean, model = "flash38", use_case = "uc"): ResultRow {
   return { run_id: "t", ts: "", model, use_case, case_id, rep, det_score: 1, rubric_score: 1, composite: pass ? 1 : 0,
@@ -69,4 +69,27 @@ test("selectRuns: each (model, use_case) comes whole from the last listed run, n
   expect(picked.get("flash\ty")).toBe("A"); // only A has it
   expect(picked.get("haiku\tx")).toBe("B");
   expect(out.some((o) => o.run_id === "C")).toBe(false); // unlisted run excluded
+});
+
+test("floors: an outage is no result, never a regression; real failures still count", () => {
+  const row = (i: number, over: Partial<ResultRow>) => ({ model: "m", use_case: "u", case_id: String(i), rep: 1, pass: false, ...over }) as ResultRow;
+  const rows = (pass: number, fail: number, out: number) => [
+    ...Array.from({ length: pass }, (_, i) => row(i, { pass: true })),
+    ...Array.from({ length: fail }, (_, i) => row(100 + i, {})),
+    ...Array.from({ length: out }, (_, i) => row(200 + i, { error: "agy: Individual quota reached. Resets in 10h1m." })),
+  ];
+  const v = (r: ResultRow[]) => checkFloors(r, { u: 10 }, { u: 0.6 })[0]!.verdict;
+  expect(v(rows(3, 0, 7))).toBe("no result"); // 2026-12-13
+  expect(v(rows(6, 1, 3))).toBe("ok");
+  expect(v(rows(2, 5, 3))).toBe("below"); // can't reach 6 even if the rest passed
+  expect(v(rows(5, 5, 0))).toBe("below");
+  expect(v([])).toBe("no result"); // the circuit breaker skipped it
+  expect(checkFloors([], { x: 10 }, { u: 0.6 })).toEqual([]);
+});
+
+test("isOutage: the model's own failures are not outages", () => {
+  const e = (error?: string, judge_error?: string) => isOutage({ error, judge_error });
+  expect(["no answer; status=ERROR exit=3", "HTTP 503: {}", "timeout"].map((x) => e(x))).toEqual([true, true, true]);
+  expect(["empty content", "truncated (MAX_TOKENS at 3000)", "tool_use_violation [run_command] session=a-500-b", undefined].map((x) => e(x))).toEqual([false, false, false, false]);
+  expect(e(undefined, "judge failed")).toBe(true);
 });

@@ -13,6 +13,7 @@ import { DEADLINE_MS, safeFetch, type FetchOptions } from "./fetch";
 import { Refusal, type Target } from "./target";
 
 export const AI_AGENTS = ["claude-user", "claudebot"] as const;
+const AI_AGENT_TOKENS = new Set<string>(AI_AGENTS); // the only tokens parseRobots stores rules for
 const ROBOTS_MAX_BYTES = 512 << 10; // RFC 9309 asks parsers to read at least 500 KiB
 const ROBOTS_DEADLINE_MS = 10_000;
 
@@ -33,13 +34,21 @@ function normalizePercent(text: string): string {
   return out.replace(/%[0-9a-f]{2}/gi, (m) => m.toUpperCase());
 }
 
-/** Group rules by the user-agent product tokens that introduce them (lowercased). Groups for the same agent merge. */
+/**
+ * Group rules by the user-agent product tokens that introduce them (lowercased), keeping only the
+ * tokens in `AI_AGENTS`: no other agent is ever evaluated, so no rule is stored for it, and a token
+ * repeated in one group must not push that group's rules more than once. Groups for the same agent
+ * merge, so the returned map holds at most (rule lines x 2) entries.
+ */
 export function parseRobots(text: string): Groups {
   const groups: Groups = new Map();
   let agents: string[] = [];
   let inAgentLines = false;
   for (const rawLine of text.split(/\r\n|\r|\n/)) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+    // Everything from the FIRST # to the end of the line is a comment, U+2028/U+2029 included;
+    // slicing at it is linear, where a regex cannot be (`.` does not cross U+2028).
+    const hash = rawLine.indexOf("#");
+    const line = (hash >= 0 ? rawLine.slice(0, hash) : rawLine).trim();
     const colon = line.indexOf(":");
     if (colon < 1) continue;
     const key = line.slice(0, colon).trim().toLowerCase();
@@ -49,6 +58,7 @@ export function parseRobots(text: string): Groups {
       inAgentLines = true;
       const token = value.split(/[\s/]/)[0]!.toLowerCase();
       if (!token) continue;
+      if (!AI_AGENT_TOKENS.has(token) || agents.includes(token)) continue;
       agents.push(token);
       // A group with no rules still names the agent, which then has nothing disallowed.
       if (!groups.has(token)) groups.set(token, []);

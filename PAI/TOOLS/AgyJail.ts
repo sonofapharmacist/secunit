@@ -57,6 +57,13 @@ const isSystemError = (s: TranscriptStep) => s.type === "ERROR_MESSAGE" && s.sou
 export function systemErrors(steps: TranscriptStep[]): string[] {
   return steps.filter(isSystemError).map((s) => s.error ?? "agy system error");
 }
+/** Why a call gave no answer. agy's own `error` says it best (a quota 429 isn't in the transcript, 2026-12-13), then the transcript's error steps. */
+export function noAnswerReason(out: { status?: unknown; error?: unknown }, exit: number | null, steps: TranscriptStep[]): string {
+  if (typeof out.error === "string" && out.error.trim()) return `agy: ${out.error.trim().slice(0, 300)}`;
+  const sysErr = systemErrors(steps).pop();
+  return sysErr ? `agy: ${sysErr}` : `no answer; status=${out.status} exit=${exit}`;
+}
+
 export interface JailResult {
   ok: boolean; violation: boolean; text: string; model: string; session: string | null;
   tool_calls: string[]; steps: number; in_tokens: number; out_tokens: number; duration_ms: number; error?: string;
@@ -204,7 +211,7 @@ export async function runJailed(prompt: string, opts: { model?: string; timeoutS
     const session: string | null = out.conversation_id ?? null;
     const in_tokens = out.usage?.input_tokens ?? 0;
     const out_tokens = (out.usage?.output_tokens ?? 0) + (out.usage?.thinking_tokens ?? 0);
-    if (!session) return fail(`no conversation_id; status=${out.status}`, { in_tokens, out_tokens });
+    if (!session) return fail(out.error ? noAnswerReason(out, exit, []) : `no conversation_id; status=${out.status}`, { in_tokens, out_tokens });
     const tpath = join(JAIL_STATE, "brain", session, ".system_generated/logs/transcript.jsonl");
     if (!existsSync(tpath)) return fail("transcript missing", { session, in_tokens, out_tokens });
     const steps = parseTranscript(readFileSync(tpath, "utf8"));
@@ -222,8 +229,7 @@ export async function runJailed(prompt: string, opts: { model?: string; timeoutS
       catch (e) { console.error(`[AgyJail] could not archive violation transcript ${session}: ${e}`); }
     }
     const res: JailResult = { ok: !violation && text.length > 0, violation, text, model, session, tool_calls, steps: steps.length, in_tokens, out_tokens, duration_ms: Date.now() - t0 };
-    const sysErr = systemErrors(steps).pop();
-    if (!text && !violation) res.error = sysErr ? `agy: ${sysErr}` : `no answer; status=${out.status} exit=${exit}`;
+    if (!text && !violation) res.error = noAnswerReason(out, exit, steps);
     return res;
   } finally {
     removeJailPath(work);

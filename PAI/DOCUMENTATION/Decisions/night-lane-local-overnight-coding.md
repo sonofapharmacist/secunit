@@ -71,7 +71,7 @@ From 00:00, one detached chain runs three steps strictly in order:
    - **Drafting.** A pinned Sonnet session on the subscription (`claude -p`; no API keys in its environment, never `--bare`) drafts each task: a spec, hidden acceptance tests, and a reference fix.
    - **Sandbox.** The session can read files and write only into its own staging directory. It has no shell. This was checked on 2026-10-15: a write outside the staging directory was refused.
    - **Proof.** Code, not the model, then proves each draft in the lane's grading container. The hidden tests must fail on the repo's HEAD and pass with the reference fix applied.
-   - **Queueing.** Only drafts that pass both checks are queued, at priority 0, so hand-written tasks run first. The limit is three a night. The reference fix is never queued.
+   - **Queueing.** Only drafts that pass both checks are queued, at priority 0, so hand-written tasks run first. The limit is three a night. The reference fix is kept beside the task but never shown to the local model (see 2026-12-12).
    - **No repeats.** Every finding shown to the planner is recorded, so it isn't redrafted on later nights.
 3. **The lane**, unchanged, until 04:00.
 
@@ -82,3 +82,31 @@ From 00:00, one detached chain runs three steps strictly in order:
 - Review findings are model output derived from repository content, which could carry an injection. A draft injected that way can only write into the staging directory, and its tests and fix run only in the network-less grading container.
 
 Code: `TOOLS/NightLane/` (orchestrator `NightLane.ts`, planner `Planner.ts`, pure logic `lane.ts` with tests, egress `proxy.ts`, host scripts `your-inference-host/`), shared runner `TOOLS/lib/agent-container.ts`. Config is a per-user YAML with: the eligible repos, the window end, the dead-man delay, the SSH host, one GPU and port per lane server, the model alias, the snapshot size cap, the prod ports that make up the restore gate, and the nightly-review repos the planner reads findings from.
+
+## Update 2026-12-12: type gate
+
+`bun test` doesn't check types, so a patch passed every test while adding nine type errors. Grading now runs `tsc` before the agent and again on its patch (`TOOLS/NightLane/types.ts`), and any new error blocks green. Existing errors don't count, and the original `tsconfig.json` is used both times. A project that can't be typechecked reports `types: n/a` with the reason and is graded on tests alone. `PAI/TOOLS` got a `tsconfig.json` the same day, so its tasks are covered. A passing patch whose agent hit its time limit is shown as `green*`.
+
+## Update 2026-12-12: deferral and retries
+
+**Planner: only an explicit verdict retires a finding.** It used to record every finding it was shown as done, so on 2026-12-12 eleven suitable findings were dropped for good because of the three-task limit, on a night the lane finished before 01:00. Now:
+- A finding is retired when it is queued, when its draft fails the proof, or when the planner skips it as unsuitable. Suitable findings that don't fit, and any it never reached, are deferred and offered again, ahead of new ones, whatever their age.
+- The limit is six a night.
+- Tasks are all patched against one commit, so findings that overlap in a function go into one task (`also_fixes`).
+
+**Lane: a failed task is retried the same night**, after the fresh tasks, if it fits the window. The second attempt starts from the first attempt's patch and is told what failed (`TOOLS/NightLane/retry.ts`). It gets its own test output and type errors, but only the *names* of failed hidden tests: their assertions stay hidden so it can't special-case them. A second failure parks the task. Each attempt has its own results directory (see 2026-12-13).
+
+**Verdicts.** Green means a patch passed its tests, not that it was worth having, and the trial's kill rule was never measured. `accept <id> --commit <sha> [--edited | --reference]` and `reject <id> --reason` now record what happened to each patch (`TOOLS/NightLane/verdict.ts`). An accept also closes the task's review findings as fixed. The rate is patches used, as written or after edits, over all tasks judged; a task that failed twice counts as not used. The digest shows it and warns below 50% once eight tasks are judged. Backfilled from git history on 2026-12-12: 12 of 14.
+
+**Fallback.** The planner's reference fix is stored with the task, along with its type-gate result. When the local model fails twice, the report and digest point to that fix. Using it (`--reference`) counts against the lane.
+
+## Update 2026-12-13: grade the patch, not the workspace
+
+The nightly review found seven defects in the previous day's changes, and the night itself hit an eighth. All were fixed by hand: the lane shouldn't patch its own grader.
+
+- **Grading runs in a clean copy.** The workspace is copied before the agent starts, and only the agent's patch is applied to the copy. Types, `verify` and the hidden tests all run there, types first. Before this, an agent could replace `tsc` in `node_modules` and pass, and nothing in the patch would show it. An end-to-end run with a scripted agent confirmed it: the old code graded that patch green, the new code red. The configs a `tsconfig.json` extends are restored too.
+- **The type gate fails closed.** If `tsc` worked before the patch and times out or crashes after it, twice, the patch fails. Every project the task's paths touch is checked, not only the deepest.
+- **A failed dependency install defers the finding.** The harness writes the setup command, so its failure says nothing about the draft. It used to retire the finding for good. Installs get three minutes and a second try.
+- **Lockfiles are tracked** for `PAI/TOOLS` and `PAI/TOOLS/whetstone`. They were ignored, so `--frozen-lockfile` had nothing to pin and every install resolved versions live. That is the likely cause of two ten-minute hangs; it wasn't proven.
+- **Findings follow the verdict.** An accept closes only findings in the task's own repo, and prints each one. A later reject, or a requeue, reopens what that accept closed. A requeue also clears the old verdict.
+- **Each attempt keeps its own results directory** (`<id>`, `<id>.2`, ...), and the report row names it, so a row can't point at another attempt's patch.

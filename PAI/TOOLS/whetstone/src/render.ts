@@ -14,6 +14,7 @@
  * the text.
  */
 import { decodeEntities } from "./entities";
+import { scrub } from "./format";
 
 const STRIP_TAGS = [
   "script", "style", "noscript", "template", "svg", "canvas", "iframe", "object", "embed", "head",
@@ -29,6 +30,18 @@ const BLOCKS = new Set([
 const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const MAX_CELL = 1000;
 const MAX_HREF = 500;
+
+// HTML omits </tr>, </td>, </th>, </thead>, </tbody> (and </tfoot>) freely, and lol-html never fires an
+// end-tag event for an implicitly closed element. When one of these starts, close what it implies — but
+// never past the nearest table, so a nested table's rows can't close the outer table's row or cell.
+const TABLE_IMPLICIT_CLOSES: Record<string, readonly string[]> = {
+  tr: ["td", "th", "tr", "thead", "tbody", "tfoot"],
+  td: ["td", "th"],
+  th: ["td", "th"],
+  thead: ["td", "th", "tr", "thead", "tbody", "tfoot"],
+  tbody: ["td", "th", "tr", "thead", "tbody", "tfoot"],
+  tfoot: ["td", "th", "tr", "thead", "tbody", "tfoot"],
+};
 
 interface Node {
   tag: string;
@@ -65,7 +78,7 @@ async function strip(html: string): Promise<string> {
     .on('[aria-hidden="true"]', remove)
     .on("[style]", {
       element(el) {
-        if (isHiddenStyle(el.getAttribute("style") ?? "")) el.remove();
+        if (isHiddenStyle(decodeEntities(el.getAttribute("style") ?? ""))) el.remove();
       },
     })
     .onDocument({ comments: (c) => { c.remove(); } });
@@ -86,7 +99,16 @@ async function buildTree(html: string): Promise<Node> {
     .on("*", {
       element(el) {
         flush();
-        const node: Node = { tag: el.tagName.toLowerCase(), children: [] };
+        const tag = el.tagName.toLowerCase();
+        const closes = TABLE_IMPLICIT_CLOSES[tag];
+        if (closes) {
+          while (stack.length > 1) {
+            const top = stack.at(-1)!;
+            if (top.tag === "table" || !closes.includes(top.tag)) break;
+            stack.pop();
+          }
+        }
+        const node: Node = { tag, children: [] };
         if (node.tag === "a") node.href = decodeEntities(el.getAttribute("href") ?? "");
         stack.at(-1)!.children.push(node);
         let hasEnd = true;
@@ -138,6 +160,11 @@ function rowCells(row: Node, base: URL): string[] | null {
 
 const DOMAINISH = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]|$)/i;
 
+// A markdown link target must not contain these, or a crafted href closes the link early and forges
+// a second one (9c5d9f13). The host part (e.g. an IPv6 literal in brackets) is never touched.
+const TARGET_ENCODE: Record<string, string> = { "(": "%28", ")": "%29", "[": "%5B", "]": "%5D" };
+const encodeTarget = (part: string) => part.replace(/[\(\)\[\]]/g, (c) => TARGET_ENCODE[c] ?? c);
+
 function renderLink(node: Node, base: URL, label: string): string {
   let href: URL;
   try {
@@ -145,11 +172,15 @@ function renderLink(node: Node, base: URL, label: string): string {
   } catch {
     return label;
   }
-  const text = label.trim();
+  // The check must see the label as it will be shown: scrub runs downstream on the output, so an
+  // invisible character inside a fake domain must not blind the spoof check (08a44e0e).
+  const text = scrub(label).trim();
   if (!text || (href.protocol !== "http:" && href.protocol !== "https:") || href.href.length > MAX_HREF) return label;
   const sansHash = (u: URL) => u.href.replace(/#.*$/, "");
   if (sansHash(href) === sansHash(base)) return label;
-  const shown = href.origin === base.origin ? `${href.pathname}${href.search}${href.hash}` : href.href;
+  // Escape path, query and fragment only; scheme, host (IPv6 brackets included) and port stay as parsed.
+  const tail = `${href.pathname}${href.search}${href.hash}`;
+  const shown = href.origin === base.origin ? encodeTarget(tail) : `${href.href.slice(0, href.href.length - tail.length)}${encodeTarget(tail)}`;
   // A label that names a domain other than the link's real target is a spoof: show where it goes (ISC-33).
   const claimed = text.match(DOMAINISH)?.[1]?.toLowerCase().replace(/^www\./, "");
   const actual = href.hostname.toLowerCase().replace(/^www\./, "");

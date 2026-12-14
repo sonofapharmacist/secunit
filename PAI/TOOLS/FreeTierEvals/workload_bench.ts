@@ -34,7 +34,8 @@
  *   --use-cases <names>    comma list (default: all under UseCases/)
  *   --cases <n>            limit cases per use case (default: all)
  *   --no-judge             skip rubric calls; rubric weight is renormalized away (smoke only)
- *   --threshold-file <p>   YAML {use_case: min_pass_pow_k}; below floor → Pulse /notify + exit 1
+ *   --threshold-file <p>   YAML {use_case: min_pass_pow_k}; below floor → Pulse P1 + exit 1; no result because
+ *                          the backend or judge was down (quota, outage) → Pulse P2 + exit 4
  *   --compare              print comparison table from a CSV and exit
  *   --csv <path>           CSV for --compare (default: newest workload_bench_*.csv)
  *   --run <run_ids>        --compare from raw results rows (includes latency median/p90). Comma list merges
@@ -622,6 +623,29 @@ export async function notifyPulse(severity: "P1" | "P2", title: string, message:
   } catch (e) { console.error(`Pulse notify failed: ${e}`); }
 }
 
+/** The backend or judge failed, not the answer. Truncation, empty content and tool use stay the model's own failures. */
+const OUTAGE = /quota|RESOURCE_EXHAUSTED|rate.?limit|\b(401|402|403|404|408|429|5\d\d)\b|time(d )?out|ECONN|fetch failed|no answer; status=|no conversation_id|unparseable agy output|invalid model|not logged in|not set/i;
+export const isOutage = (r: Pick<ResultRow, "error" | "judge_error">) => !!r.judge_error || (!!r.error && !/^(truncated|empty content|tool_use_violation)/.test(r.error) && OUTAGE.test(r.error));
+
+export interface FloorResult { use_case: string; verdict: "ok" | "below" | "no result"; detail: string }
+/**
+ * One model's floors. A case an outage left unanswered could have gone either way, so a use case is "below" only
+ * if it would miss the floor with every such case passing, "ok" only if it meets the floor with every one
+ * failing, and "no result" in between. `cases`: how many each use case should have run.
+ */
+export function checkFloors(rows: ResultRow[], cases: Record<string, number>, floors: Record<string, number>): FloorResult[] {
+  return Object.entries(cases).filter(([uc]) => floors[uc] !== undefined).map(([use_case, total]) => {
+    const byCase = new Map<string, ResultRow[]>();
+    for (const r of rows.filter((r) => r.use_case === use_case)) byCase.set(r.case_id, [...(byCase.get(r.case_id) ?? []), r]);
+    const all = [...byCase.values()];
+    const failed = all.filter((rs) => rs.some((r) => !r.pass && !isOutage(r))).length;
+    const passed = all.filter((rs) => rs.every((r) => r.pass)).length;
+    const floor = floors[use_case]!, unknown = total - failed - passed;
+    const verdict = (total - failed) / total < floor ? "below" : passed / total >= floor ? "ok" : "no result";
+    return { use_case, verdict, detail: `${use_case} ${passed}/${total} passed${unknown ? `, ${unknown} not answered` : ""} (floor ${floor})` };
+  });
+}
+
 function newestCsv(): string | null {
   if (!existsSync(RESULTS_DIR)) return null;
   const f = readdirSync(RESULTS_DIR).filter((n) => /^workload_bench_\d{4}-\d{2}-\d{2}.*\.csv$/.test(n)).sort().pop();
@@ -766,9 +790,19 @@ async function main() {
   const thr = arg("--threshold-file");
   if (thr) {
     const floors = Bun.YAML.parse(readFileSync(thr, "utf-8")) as Record<string, number>;
-    const below = aggs.filter((a) => floors[a.use_case] !== undefined && a.pass_pow_k < floors[a.use_case]);
-    if (below.length) {
-      const msg = `Workload bench regression: ${below.map((a) => `${a.model}/${a.use_case} pass^${reps}=${f3(a.pass_pow_k)} < ${floors[a.use_case]}`).join("; ")}`;
+    const cases = Object.fromEntries(useCases.map((u) => [u.name, u.cases.length]));
+    const results = modelKeys.flatMap((mk) => checkFloors(rows.filter((r) => r.model === mk), cases, floors).map((r) => ({ ...r, mk })));
+    const list = (v: FloorResult["verdict"]) => results.filter((r) => r.verdict === v).map((r) => `${r.mk}/${r.detail}`).join("; ");
+    const below = list("below"), none = list("no result");
+    if (none) {
+      const last = rows.filter(isOutage).at(-1);
+      const msg = `Workload bench outage, not a regression: ${last?.error ?? last?.judge_error ?? "cases were skipped"}. No result for: ${none}`;
+      console.error(msg);
+      await notifyPulse("P2", "Workload bench: no result", msg, "workload-bench");
+      exitCode = 4;
+    }
+    if (below) {
+      const msg = `Workload bench regression: ${below}`;
       console.error(msg);
       await notifyPulse("P1", "Workload bench below floor", msg, "workload-bench");
       exitCode = 1;

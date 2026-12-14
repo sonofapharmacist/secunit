@@ -51,6 +51,21 @@ describe("parseTarget accepts", () => {
   test("public IPv6 literal", () => expect(parseTarget("http://[2606:4700:4700::1111]/").literalIp).toBe("2606:4700:4700::1111"));
 });
 
+describe("trailing dots are stripped in linear time (fb1cd3ca)", () => {
+  test("only trailing dots go", () => {
+    expect(parseTarget("https://example.com../").host).toBe("example.com");
+    expect(parseTarget("https://a..example.com/").host).toBe("a..example.com");
+  });
+  test("a host of only dots has no host", () => {
+    expect(refusal(() => parseTarget("https://.../")).code).toBe("url");
+  });
+  test("a long inner run of dots does not stall", () => {
+    const start = performance.now();
+    parseTarget(`https://a${".".repeat(200_000)}b.com/`);
+    expect(performance.now() - start).toBeLessThan(1000); // the regex took 16 s
+  });
+});
+
 describe("checkHostPolicy refuses Reddit (ISC-4)", () => {
   const reddit = [
     "https://www.reddit.com/r/programming/", "https://reddit.com/", "https://old.reddit.com/r/x/comments/abc/",

@@ -8,6 +8,35 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [0.12.1] — 2026-12-13
+
+More security fixes for Whetstone, the optional page reader. Update if you installed it.
+
+**If you set up the kernel jail, rerun its installer after updating.** The jail runs its own copy of the code, so it stays on the old version until you do:
+
+```bash
+sudo bash ~/.claude/PAI/TOOLS/whetstone/scripts/install-jail.sh
+```
+
+### Security
+- **Hidden text no longer reaches the model through an encoded style.** `style="display&colon;none"` hides an element in a browser, but Whetstone didn't decode it and passed the text on, which gave a page a way to slip in instructions no human reader would see. Style attributes are now decoded before the check.
+- **A crafted link can't forge a second one.** Brackets and parentheses in a URL could end the Markdown link early and start another, pointing anywhere. They are now percent-encoded.
+- **Invisible characters no longer defeat the spoofed-link check.** A label like `paypal.com` with a zero-width space in it was shown without its real destination. The check now sees the label as it will be displayed.
+- **Two more ways for robots.txt to stall a fetch are closed.** A 100 KB comment line took over 6 seconds to parse, and a 334 KB file that repeated one agent name expanded into 15 million stored rules. Both are now handled in milliseconds.
+- **A hostname full of dots can't stall a fetch.** The trailing-dot fix in 0.12.0 was slow on a long run of dots inside a name: 200,000 of them took 16 seconds. It now takes 5 ms.
+
+### Fixed
+- Tables that leave out `</td>` and `</tr>`, which HTML allows, keep their rows and columns instead of running together.
+- `&nbsp;` stays a non-breaking space, and an unknown entity such as `&constructor;` is left as written instead of printing JavaScript internals.
+- The workload benchmark reports a quota or backend outage as "no result" (exit 4), not as a model regression.
+
+- Two broken editor-rule symlinks under `skills/*/.cursor/` no longer ship, and the release gate now rejects any symlink with an absolute target.
+
+### Changed
+- The night lane (off by default) grades each patch in a clean copy of the project, adds a type-check gate, retries a failed task once with feedback, and records accept and reject verdicts.
+
+---
+
 ## [0.12.0] — 2026-12-12
 
 Three security fixes for Whetstone, the optional page reader added in 0.11.0. Update if you installed it. If you also set up the kernel jail, rerun `sudo bash ~/.claude/PAI/TOOLS/whetstone/scripts/install-jail.sh`, because the jail runs its own copy of the code.

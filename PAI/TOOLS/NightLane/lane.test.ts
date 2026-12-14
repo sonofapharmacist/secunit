@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { afterRun, classify, digestLine, GRADE_MARGIN_MIN, MAX_ATTEMPTS, pickNext, slugify, type Task, windowEnd } from "./lane";
+import { afterRun, attemptDir, classify, digestLine, GRADE_MARGIN_MIN, MAX_ATTEMPTS, outcomeLabel, pickNext, slugify, type Task, windowEnd } from "./lane";
 
 const base: Task = {
   id: "t", prompt: "p", verify: "bun test", has_acceptance: false, max_wall_min: 25, priority: 0,
@@ -34,11 +34,11 @@ describe("pickNext", () => {
 
 describe("classify / afterRun", () => {
   test("green needs verify and acceptance; timeout with green tests is green", () => {
-    expect(classify({ infra: false, timedOut: false, verifyOk: true, acceptanceOk: null })).toBe("green");
-    expect(classify({ infra: false, timedOut: true, verifyOk: true, acceptanceOk: true })).toBe("green");
-    expect(classify({ infra: false, timedOut: false, verifyOk: true, acceptanceOk: false })).toBe("red");
-    expect(classify({ infra: false, timedOut: true, verifyOk: false, acceptanceOk: null })).toBe("timeout");
-    expect(classify({ infra: true, timedOut: false, verifyOk: true, acceptanceOk: true })).toBe("infra");
+    expect(classify({ infra: false, timedOut: false, verifyOk: true, acceptanceOk: null, typesOk: true })).toBe("green");
+    expect(classify({ infra: false, timedOut: true, verifyOk: true, acceptanceOk: true, typesOk: true })).toBe("green");
+    expect(classify({ infra: false, timedOut: false, verifyOk: true, acceptanceOk: false, typesOk: true })).toBe("red");
+    expect(classify({ infra: false, timedOut: true, verifyOk: false, acceptanceOk: null, typesOk: true })).toBe("timeout");
+    expect(classify({ infra: true, timedOut: false, verifyOk: true, acceptanceOk: true, typesOk: true })).toBe("infra");
   });
   test("two failures park a task; infra doesn't use an attempt", () => {
     let t = afterRun(base, "red", "2026-10-15", 100);
@@ -49,6 +49,22 @@ describe("classify / afterRun", () => {
     expect([t.status, t.attempts]).toEqual(["parked", 2]);
     expect(afterRun(base, "green", "2026-10-15", 300).status).toBe("done");
     expect(t.history.map((h) => h.outcome)).toEqual(["red", "infra", "timeout"]);
+  });
+});
+
+describe("type gate and green*", () => {
+  const ok = { infra: false, timedOut: false, verifyOk: true, acceptanceOk: true };
+  test("new type errors block green; an unjudgeable project doesn't", () => {
+    expect(classify({ ...ok, typesOk: false })).toBe("red");
+    expect(classify({ ...ok, timedOut: true, typesOk: false })).toBe("timeout");
+    expect(classify({ ...ok, typesOk: null })).toBe("green");
+  });
+  test("a green run that hit the time limit is labelled green* and named in the digest", () => {
+    const t = { id: "a", outcome: "green" as const, wall_s: 1500, timed_out: true, patch_lines: 3 };
+    expect(outcomeLabel(t)).toBe("green*");
+    expect(outcomeLabel({ ...t, timed_out: false })).toBe("green");
+    expect(outcomeLabel({ outcome: "timeout", timed_out: true })).toBe("timeout");
+    expect(digestLine({ date: "d", tasks: [t] })!.line).toContain("1 green (1 cut off");
   });
 });
 
@@ -75,6 +91,11 @@ describe("digestLine", () => {
     expect(bad.line).toContain("prod restore failed");
     expect(bad.notable).toBe(true);
   });
+});
+
+test("each attempt gets its own results directory, so a row keeps its own patch (c6c1aab9)", () => {
+  expect(attemptDir("t", () => false)).toBe("t");
+  expect(attemptDir("t", (n) => n === "t" || n === "t.2")).toBe("t.3");
 });
 
 test("slugify", () => {

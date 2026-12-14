@@ -25,7 +25,7 @@
  * gate or the push prompt is declined.
  */
 
-import { mkdirSync, cpSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, lstatSync, chmodSync } from 'fs'
+import { mkdirSync, cpSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, lstatSync, readlinkSync, chmodSync } from 'fs'
 import { join, dirname } from 'path'
 import { spawnSync } from 'child_process'
 import { tmpdir, homedir } from 'os'
@@ -386,6 +386,8 @@ function strip() {
       let st: ReturnType<typeof lstatSync>
       try { st = lstatSync(full) } catch { continue }
       if (!st.isDirectory() || st.isSymbolicLink()) continue
+      // .cursor/ holds editor rules as symlinks; v0.8.1 to v0.12.0 shipped two with an absolute home path.
+      if (entry === '.cursor') { rm(full); continue }
       if (entry === 'node_modules') { rm(full); stripped.push(full.slice(STAGE_ROOT.length + 1)); continue }
       stripNodeModules(full)
     }
@@ -875,6 +877,19 @@ function runIdentifierGate(): { pass: boolean; hits: Hit[] } {
       } catch { /* skip unreadable files */ }
     }
   }
+
+  // listStagedFiles skips symlinks, but git publishes a link's target as its content.
+  const walkLinks = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      const st = lstatSync(full)
+      if (st.isSymbolicLink()) {
+        const target = readlinkSync(full)
+        if (target.startsWith('/')) hits.push({ file: full.slice(STAGE_ROOT.length + 1), line: 0, pattern: 'absolute symlink', text: target.slice(0, 120) })
+      } else if (st.isDirectory()) walkLinks(full)
+    }
+  }
+  walkLinks(STAGE_ROOT)
 
   if (hits.length === 0) {
     log('  ✓ Identifier gate: clean')

@@ -4,7 +4,8 @@
  * name is left as written, which is how browsers treat an unrecognized reference too.
  */
 const NAMED: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0",
+  colon: ":", semi: ";",
   ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", sbquo: "‚", ldquo: "“", rdquo: "”", bdquo: "„",
   laquo: "«", raquo: "»", lsaquo: "‹", rsaquo: "›", bull: "•", middot: "·", prime: "′", Prime: "″",
   copy: "©", reg: "®", trade: "™", deg: "°", plusmn: "±", times: "×", divide: "÷", minus: "−",
@@ -35,9 +36,10 @@ export function decodeEntities(text: string): string {
       if (!Number.isFinite(code) || code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "�";
       return String.fromCodePoint(code);
     }
-    if (match.endsWith(";")) return NAMED[ref] ?? match;
+    // Only own keys: a bare NAMED[ref] would resolve &constructor; through Object.prototype.
+    if (match.endsWith(";")) return Object.hasOwn(NAMED, ref) ? NAMED[ref] ?? match : match;
     // Without a semicolon only the legacy references decode, and only as a prefix ("&ampb" → "&b").
     const legacy = LEGACY.find((name) => ref.startsWith(name));
-    return legacy ? NAMED[legacy]! + ref.slice(legacy.length) : match;
+    return legacy && Object.hasOwn(NAMED, legacy) ? NAMED[legacy]! + ref.slice(legacy.length) : match;
   });
 }

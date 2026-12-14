@@ -54,7 +54,11 @@ export function parseTarget(raw: string, policy: TargetPolicy = DEFAULT_POLICY):
   }
   // WHATWG URL keeps a trailing dot on domain hosts (the fully-qualified spelling); it names the same
   // host, so normalize it away before the address and refusal checks can be spelling-defeated.
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.+$/, "");
+  // A plain scan: /\.+$/ is quadratic on a long run of dots that doesn't end the name (fb1cd3ca).
+  const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  let end = hostname.length;
+  while (end > 0 && hostname[end - 1] === ".") end--;
+  const host = hostname.slice(0, end);
   if (!host) throw new Refusal("URL has no host", "url");
   const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
   if (!policy.allowedPorts.has(port)) throw new Refusal(`port ${port} is refused (only 80 and 443)`, "port");

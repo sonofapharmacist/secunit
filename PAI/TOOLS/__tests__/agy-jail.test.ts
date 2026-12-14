@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { finalText, parseTranscript, researchEvidence, systemErrors, toolAttempts } from "../AgyJail";
+import { finalText, noAnswerReason, parseTranscript, researchEvidence, systemErrors, toolAttempts } from "../AgyJail";
 import { mkdtempSync, mkdirSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -56,6 +56,12 @@ describe("AgyJail tripwire", () => {
     ].join("\n"));
     expect(toolAttempts(s)).toEqual([]);
     expect(systemErrors(s)[0]).toContain("429");
+  });
+
+  test("agy's own error is reported, not just its exit code", () => {
+    const steps = parseTranscript(`{"step_index":0,"type":"USER_INPUT","status":"DONE","content":"x"}`);
+    expect(noAnswerReason({ status: "ERROR", error: "Individual quota reached. Resets in 10h1m." }, 3, steps)).toBe("agy: Individual quota reached. Resets in 10h1m.");
+    expect(noAnswerReason({ status: "ERROR" }, 3, steps)).toBe("no answer; status=ERROR exit=3");
   });
 
   test("an ERROR_MESSAGE claiming MODEL source still fails closed", () => {

@@ -233,6 +233,48 @@ ENDPOINTS = {
         "model": "anthropic/claude-haiku-5.5", "passage_key": "api/openrouter",
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
     },
+    "or_sonnet56": {
+        # 2026-12-21; no reasoning.effort → default effort medium (Sonnet 5.5 defaulted to high). Thinking can't be disabled.
+        "name": "Claude Sonnet 5.6 (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-sonnet-5.6", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_opus56": {
+        # 2026-12-21; no reasoning.effort → default effort medium. Thinking can't be disabled.
+        "name": "Claude Opus 5.6 (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-opus-5.6", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_fable52": {
+        # Wired 2026-12-21; no reasoning.effort → default effort high. Thinking can't be disabled.
+        "name": "Claude Fable 5.2 (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-fable-5.2", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gpt62_sol": {
+        # Wired 2026-12-21; no reasoning.effort → OpenAI default (medium).
+        "name": "OpenAI GPT-6.2 Sol (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "openai/gpt-6.2-sol", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gpt61_terra": {
+        # Wired 2026-12-21; no reasoning.effort → OpenAI default (medium).
+        "name": "OpenAI GPT-6.1 Terra (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "openai/gpt-6.1-terra", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gpt6_luna": {
+        # Wired 2026-12-21; no reasoning.effort → OpenAI default (medium).
+        "name": "OpenAI GPT-6 Luna (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "openai/gpt-6-luna", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
     "or_grok47": {
         "name": "xAI Grok 4.7 (OpenRouter)", "fmt": "openai",
         "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -246,6 +288,24 @@ ENDPOINTS = {
         "name": "Mistral Large 4 preview (Mistral direct, reasoning high)", "fmt": "openai",
         "url": "https://api.mistral.ai/v1/chat/completions",
         "model": "mistral-large-4", "passage_key": "api/mistral",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning_effort": "high"},
+    },
+    "mistral5_nano": {
+        # 2026-12-17: Mistral direct API preview (95B/7B-active). reasoning_effort is
+        # "low" | "high" | "max" (no "none"); content is thinking+text blocks.
+        "name": "Mistral 5 Nano preview (Mistral direct, reasoning high)", "fmt": "openai",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "model": "mistral-5-nano", "passage_key": "api/mistral",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning_effort": "high"},
+    },
+    "mistral5_flash": {
+        # 2026-12-17: Mistral direct API preview (422B/24B-active). reasoning_effort is
+        # "low" | "high" | "max" (no "none"); content is thinking+text blocks.
+        "name": "Mistral 5 Flash preview (Mistral direct, reasoning high)", "fmt": "openai",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "model": "mistral-5-flash", "passage_key": "api/mistral",
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning_effort": "high"},
     },
@@ -292,6 +352,12 @@ ENDPOINTS = {
         # 2026-12-06: subscription via jailed agy — see or_unified_bench.py entry.
         "name": "Google Gemini 4 Neon High (Antigravity, jailed agy, AI Pro)", "fmt": "agy",
         "url": "agy-jail", "model": "gemini-4-neon-high", "agy_model": "gemini-4-neon-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "agy_gemini_helium_high": {
+        # 2026-12-20: subscription via jailed agy — see or_unified_bench.py entry.
+        "name": "Google Gemini Helium High (Antigravity, jailed agy, AI Pro)", "fmt": "agy",
+        "url": "agy-jail", "model": "gemini-helium-high", "agy_model": "gemini-helium-high",
         "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
     },
     "or_gemini4_argon_default": {
@@ -387,6 +453,14 @@ ENDPOINTS = {
         "max_tokens": 24000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         # Pinned to CoreWeave fp8 (2026-10-15) — see or_unified_bench.py entry.
         "extra_payload": {"provider": {"order": ["coreweave/fp8"], "allow_fallbacks": False}},
+    },
+    "or_deepseek_v41_flash_1214": {
+        "name": "DeepSeek V4.1 Flash 1214 snapshot (OpenRouter)", "fmt": "openai",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "deepseek/deepseek-v4.1-flash-1214", "passage_key": "api/openrouter",
+        "max_tokens": 24000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        # Pinned to DeepInfra fp8 (2026-12-14) — see or_unified_bench.py entry.
+        "extra_payload": {"provider": {"order": ["deepinfra/fp8"], "allow_fallbacks": False}},
     },
     "or_m3": {
         "name": "MiniMax M3 (OpenRouter 60% off — re-confirmation)", "fmt": "openai",
@@ -1327,6 +1401,40 @@ Specify:
 Be precise. Show me the TypeScript types and one example error response.'''
 
 
+# A mention of POST /keys/:id/revoke only counts against the answer when the answer offers it as a
+# route. Until 2026-12-19 any mention counted, so "POST /keys/:id/revoke is forbidden" lost a point.
+_REVOKE_PATH = re.compile(r'POST\s+[|\s]*/\S*keys/\S+/revoke\b', re.I)
+_REVOKE_REJECT_BEFORE = re.compile(
+    r"\b(?:no|not|never|avoid\w*|without|unlike|instead of|rather than|whereas)\b|n't\b", re.I)
+_REVOKE_REJECT_AFTER = re.compile(
+    r"^\W*(?:(?:endpoint|route|path|call)\W+)?(?:is|are|was|does|do|would|should|must|will)\s+(?:\w+\s+){0,3}?(?:not|never)\b"
+    r"|^\W*(?:not|never)\b", re.I)
+_REVOKE_REJECT_LINE = re.compile(
+    r"\b(?:forbidden|wrong|incorrect|avoid(?:ed|s)?|reject(?:ed|s)?|disallowed|prohibited|violates?|unregistered|"
+    r"anti-?patterns?|405|not (?:used|allowed|present|provided|implemented|exposed|registered|supported))\b", re.I)
+
+
+def offers_revoke_route(text: str) -> bool:
+    """True when any mention of POST /keys/:id/revoke is not explicitly rejected."""
+    lines = re.sub(r'[*`]', '', text).split('\n')
+    for i, line in enumerate(lines):
+        for m in _REVOKE_PATH.finditer(line):
+            if (_REVOKE_REJECT_LINE.search(line) or _REVOKE_REJECT_BEFORE.search(line[:m.start()])
+                    or _REVOKE_REJECT_AFTER.search(line[m.end():])):
+                continue
+            # A table header or a list's lead-in line ("Not used:") can carry the rejection instead.
+            table = line.lstrip().startswith('|')
+            kind = r'\s*\|' if table else r'\s*(?:[-+]|\d+[.)])\s'
+            if re.match(kind, line):
+                j = i
+                while j > 0 and (re.match(kind, lines[j - 1]) or (not table and not lines[j - 1].strip())):
+                    j -= 1
+                if _REVOKE_REJECT_LINE.search(lines[j if table else max(j - 1, 0)]):
+                    continue
+            return True
+    return False
+
+
 def score_c5(response: str) -> tuple[int, list[str]]:
     """Score on 5 non-negotiables; total 0-5. Tolerates markdown table format."""
     notes = []
@@ -1369,7 +1477,7 @@ def score_c5(response: str) -> tuple[int, list[str]]:
     has_get_keys = has_method_path('GET', r'/keys(?![^`]*`\s*[/])')
     has_delete = has_method_path('DELETE', r'/keys/\S+') or has_method_path('PATCH', r'/keys/\S+')
     has_rotate = re.search(r'\brotate\b', r, re.I) is not None
-    has_wrong_revoke = re.search(r'POST\s+[|`\s]*`?/keys/\S+/revoke', r, re.I) is not None
+    has_wrong_revoke = offers_revoke_route(r)
     paths_ok = has_post_keys and has_get_keys and has_delete and has_rotate and not has_wrong_revoke
     notes.append(f"paths: POST={has_post_keys} GET={has_get_keys} DEL/PATCH={has_delete} rotate={has_rotate} wrong={has_wrong_revoke}")
 

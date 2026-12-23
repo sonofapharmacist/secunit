@@ -31,6 +31,14 @@ describe("morning digest (ISC-17..20)", () => {
     expect(d.markdown).toContain("P0 canary-inspector: Canary token tripped")
     expect(d.markdown).not.toContain("dup")
   })
+  test("courier release pings collapse to one line in Pushed or held", () => {
+    const rel = (sha: string, governor: string) => row({ severity: "P1", source: "courier-release", title: "Pulse: courier-release", governor, message: `Cleartext Courier released "T${sha}" (${sha}, 3 files). Live` })
+    const d = buildDigest(base({ alerts: [rel("aac291e", "release"), rel("aaf8066", "hold-quiet"), rel("aaf8066", "release"), row({ severity: "P0", source: "canary-inspector", title: "Canary token tripped", governor: "send" })] }))
+    expect(d.markdown).toContain("**Pushed or held (4)**")
+    expect(d.markdown).toContain("- 📰 courier-release: 2 releases (3 pings merged)")
+    expect(d.markdown).not.toContain("P1 courier-release")
+    expect(d.markdown).toContain("P0 canary-inspector: Canary token tripped")
+  })
   test("includes review tally, failing jobs, results, disk and drift (ISC-18)", () => {
     const d = buildDigest(base({
       alerts: [row({ source: "nightly-review", title: "Nightly review: my-app", message: "2 finding(s): 1 new" }), row({ source: "cost-tracker", title: "cost" })],

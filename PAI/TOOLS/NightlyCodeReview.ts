@@ -23,7 +23,7 @@
 import { spawnSync } from "child_process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs"
 import { dirname, join } from "path"
-import { runJailed } from "./AgyJail"
+import { runJailedWithFallback } from "./AgyJail"
 import { inference } from "./Inference"
 import { appendCascadeRow, loadFloors, runCascade } from "./lib/cascade"
 import { prefilterCall, prefilterContract, type PrefilterResult } from "./lib/prefilter-cascade"
@@ -159,6 +159,11 @@ const DIFF_NOISE_EXCLUDES = [
   ":(exclude)**/Performance/aggregator-state.json",
   // Saved model answers from benches (2026-10-15: 8 of 11 findings were "bugs" in Qwen's C_*.txt outputs).
   ":(exclude)PAI/MEMORY/WORK/**/archive/**",
+  // Night-lane patch artifacts (prior.patch, patch.diff): proposals, not code. They get reviewed when applied; reviewing
+  // the artifact re-filed the same whetstone bugs under new ids every night (2026-12-17: 7 of 58 open findings).
+  ":(exclude)PAI/MEMORY/NIGHTLANE/**",
+  // Anthropic's synced skills: third-party code we don't maintain (2026-12-17: 3 open findings).
+  ":(exclude)skills/synced/**",
 ]
 
 /** Returns the diff text, or null if diff computation itself failed (distinct from a genuinely empty diff). */
@@ -462,7 +467,7 @@ function parseFlashFindings(text: string): RawFinding[] | null {
 /** null = no review happened for this chunk (quota, timeout, tool-use violation, unparseable). */
 async function reviewChunkWithFlash(label: string, chunk: DiffChunk, idx: number, total: number, prior: Finding[]): Promise<RawFinding[] | null> {
   const prompt = `${FLASH_REVIEW_SYSTEM}\n\n${priorFindingsBlock(prior)}# Diff (repo: ${label}, chunk ${idx + 1}/${total})\n\n\`\`\`diff\n${chunk.text}\n\`\`\``
-  const r = await runJailed(prompt, { model: FLASH_REVIEW_MODEL, timeoutSec: 300 })
+  const r = await runJailedWithFallback(prompt, { model: FLASH_REVIEW_MODEL, timeoutSec: 300 })
   if (r.violation) {
     console.error(`[NightlyCodeReview] ${label}: chunk ${idx + 1}/${total}: Flash attempted tools [${r.tool_calls.join(", ")}] (session ${r.session}) — chunk NOT reviewed`)
     return null

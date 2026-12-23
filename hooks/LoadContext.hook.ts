@@ -44,6 +44,7 @@ import { loadLearningDigest, loadWisdomFrames, loadFailurePatterns, loadSignalTr
 import { findArtifactPath } from './lib/isa-utils';
 import { isV8Active } from './lib/algorithm-v8';
 import { pendingReviewDigest } from './lib/doc-review-digest';
+import { syncStatusLine } from './lib/sync-status';
 import { exitIfAutomated } from './lib/automated-session';
 
 interface DynamicContextConfig {
@@ -597,6 +598,9 @@ Dynamic context loaded. Operational rules and format templates are in CLAUDE.md.
     } else {
       console.error('⏭️ Skipped active work summary (disabled)');
     }
+
+    const syncProblem = syncStatusLine(paiDir);
+    if (syncProblem) console.log(`\n${syncProblem}`);
 
     // Pending semantic doc edits (DocIntegrity worker) — surfaced here instead of blocking Stop.
     try {

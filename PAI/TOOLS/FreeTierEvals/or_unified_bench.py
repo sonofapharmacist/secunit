@@ -105,6 +105,18 @@ ENDPOINTS = {
         # the cheapest are fp4 quants. DeepSeek direct is blocked by our no-training setting.
         "extra_payload": {"provider": {"order": ["coreweave/fp8"], "allow_fallbacks": False}},
     },
+    "or_deepseek_v41_flash_1214": {
+        "name": "DeepSeek V4.1 Flash 1214 snapshot (OpenRouter, listed 2026-12-14)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "deepseek/deepseek-v4.1-flash-1214",
+        "passage_key": "api/openrouter",
+        "max_tokens": 32000,
+        "is_reasoning": True,
+        "force_endpoint_max_tokens": True,
+        # No CoreWeave endpoint for this snapshot; pinned to DeepInfra fp8 (fp8 like
+        # the 10-15 base run; DeepSeek direct blocked by our no-training setting).
+        "extra_payload": {"provider": {"order": ["deepinfra/fp8"], "allow_fallbacks": False}},
+    },
     "or_qwen38_max": {
         "name": "Qwen3.8-Max (2.4T/95B MoE, OpenRouter, reasoning cannot be disabled)",
         "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -189,6 +201,48 @@ ENDPOINTS = {
         "model": "anthropic/claude-haiku-5.5", "passage_key": "api/openrouter",
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
     },
+    "or_sonnet56": {
+        # 2026-12-21; no reasoning.effort → default effort medium (Sonnet 5.5 defaulted to high). Thinking can't be disabled.
+        "name": "Claude Sonnet 5.6 (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-sonnet-5.6", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_opus56": {
+        # 2026-12-21; no reasoning.effort → default effort medium. Thinking can't be disabled.
+        "name": "Claude Opus 5.6 (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-opus-5.6", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_fable52": {
+        # Wired 2026-12-21; no reasoning.effort → default effort high. Thinking can't be disabled.
+        "name": "Claude Fable 5.2 (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "anthropic/claude-fable-5.2", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gpt62_sol": {
+        # Wired 2026-12-21; no reasoning.effort → OpenAI default (medium).
+        "name": "OpenAI GPT-6.2 Sol (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "openai/gpt-6.2-sol", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gpt61_terra": {
+        # Wired 2026-12-21; no reasoning.effort → OpenAI default (medium).
+        "name": "OpenAI GPT-6.1 Terra (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "openai/gpt-6.1-terra", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
+    "or_gpt6_luna": {
+        # Wired 2026-12-21; no reasoning.effort → OpenAI default (medium).
+        "name": "OpenAI GPT-6 Luna (OpenRouter)",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "openai/gpt-6-luna", "passage_key": "api/openrouter",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+    },
     "or_grok47": {
         "name": "xAI Grok 4.7 (OpenRouter)",
         "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -202,6 +256,24 @@ ENDPOINTS = {
         "name": "Mistral Large 4 preview (Mistral direct, reasoning high)",
         "url": "https://api.mistral.ai/v1/chat/completions",
         "model": "mistral-large-4", "passage_key": "api/mistral",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning_effort": "high"},
+    },
+    "mistral5_nano": {
+        # 2026-12-17: Mistral direct API preview (95B/7B-active). reasoning_effort is
+        # "low" | "high" | "max" (no "none"); content is thinking+text blocks.
+        "name": "Mistral 5 Nano preview (Mistral direct, reasoning high)",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "model": "mistral-5-nano", "passage_key": "api/mistral",
+        "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "extra_payload": {"reasoning_effort": "high"},
+    },
+    "mistral5_flash": {
+        # 2026-12-17: Mistral direct API preview (422B/24B-active). reasoning_effort is
+        # "low" | "high" | "max" (no "none"); content is thinking+text blocks.
+        "name": "Mistral 5 Flash preview (Mistral direct, reasoning high)",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "model": "mistral-5-flash", "passage_key": "api/mistral",
         "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "extra_payload": {"reasoning_effort": "high"},
     },
@@ -262,6 +334,14 @@ ENDPOINTS = {
         "url": "agy-jail", "model": "gemini-4-neon-high", "agy_model": "gemini-4-neon-high",
         "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
         "t8_carried": {"score": 1, "source": "sweep_results/2026-12-06/t8_or_gemini4_neon_high.json"},
+    },
+    "agy_gemini_helium_high": {
+        # 2026-12-20: Gemini Helium (Hydrogen's successor, no "4" in the ids) on AI Pro in agy. Same route as
+        # agy_gemini4_hydrogen_high. T8 carried from a T8-only OR probe at reasoning effort high.
+        "name": "Google Gemini Helium High (Antigravity, jailed agy, AI Pro)",
+        "url": "agy-jail", "model": "gemini-helium-high", "agy_model": "gemini-helium-high",
+        "passage_key": "", "max_tokens": 32000, "is_reasoning": True, "force_endpoint_max_tokens": True,
+        "t8_carried": {"score": 1, "source": "sweep_results/2026-12-20/t8_or_gemini_helium_high.json"},
     },
     "agy_gemini38_flash_high": {
         # 2026-11-14: threat-only (v2) baseline for Hydrogen's Flash-replacement question; same agy route

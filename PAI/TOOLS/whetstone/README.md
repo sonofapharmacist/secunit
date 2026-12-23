@@ -21,7 +21,7 @@ Exit codes: 0 page · 2 usage · 3 refused by policy · 4 fetch failed.
 
 - **Address check, every hop.** Each redirect hop is parsed, checked and resolved. curl is pinned to the checked IP with `--connect-to`, follows no redirects itself, and runs with an empty environment.
 - **Allowed targets.** Only public addresses, ports 80/443 and http(s) are fetched. A body is capped at 2 MB, and the whole fetch has 30 s.
-- **Kernel jail (optional, recommended).** `sudo bash scripts/install-jail.sh` runs every call as uid `whetstone`, which nftables lets reach only DNS and public TCP 80/443, inside a bubblewrap sandbox with no `/run`, `/home` or `/var` (so no Unix sockets) and its own PID namespace. `sudo bash scripts/jail-probe.sh` proves it. Re-run the install after changing `src/`; the launcher warns when the jail's copy is stale.
+- **Kernel jail (optional, recommended).** `sudo bash scripts/install-jail.sh` runs every call as uid `whetstone`, which nftables lets reach only DNS and public TCP 80/443, inside a bubblewrap sandbox with no `/run`, `/home` or `/var` (so no Unix sockets) and its own PID namespace. `sudo bash scripts/jail-probe.sh` proves it. Re-run the install after changing `src/` or `scripts/sandbox.sh`: while the jail's copy is stale the launcher refuses to fetch (exit 5). `whetstone jail-status` checks without fetching: exit 0 when the jail is current or not installed, 5 when it's stale or broken.
 - **Errors stay framed.** Anything the network supplied in an error (a redirect target, a host, a robots rule, a content type) is printed inside an `UNTRUSTED DETAIL` frame, never inline.
 - **No weakening switch.** No flag or environment variable weakens a check.
 

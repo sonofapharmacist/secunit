@@ -38,10 +38,10 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { homedir } from "os";
-import { docker, runAgent, runOffline, runSetup, AGENT_IMAGE, CONTAINER_LIMITS } from "../lib/agent-container";
+import { docker, runAgent, runOffline, runSetup, serverContext, AGENT_IMAGE, CONTAINER_LIMITS } from "../lib/agent-container";
 import { localInferenceOrigin } from "../FreeTierEvals/local_host";
 import { plan, type PlannerReport, type StagedTask } from "./Planner";
-import { afterRun, attemptDir, classify, GRADE_MARGIN_MIN, outcomeLabel, pickNext, recordRun, retryTonight, slugify, windowEnd, type LaneReport, type Outcome, type Task } from "./lane";
+import { afterRun, attemptDir, classify, GRADE_MARGIN_MIN, pickNext, recordRun, retryTonight, slugify, windowEnd, type LaneReport, type Outcome, type Task } from "./lane";
 import { retryFeedback, retrySection } from "./retry";
 import { gradeTypes, typeBaseline, typesFooter } from "./types";
 import { belowBar, closable, laneStats, rate, undoAccept, verdictProblem, type Verdict } from "./verdict";
@@ -252,12 +252,11 @@ function report(date = localDate()) {
   const byId = new Map(loadTasks().map((t) => [t.id, t]));
   for (const t of r.tasks) {
     const dir = join(RESULTS, date, t.dir ?? t.id), task = byId.get(t.id);
-    console.log(`  ${outcomeLabel(t).padEnd(7)} ${t.id.padEnd(44)} ${Math.round(t.wall_s)}s${t.timed_out ? " (hit wall)" : ""}  +${t.patch_lines} lines${t.types ? `  types: ${t.types}` : ""}${t.attempt && t.attempt > 1 ? `  (attempt ${t.attempt})` : ""}`);
+    console.log(`  ${t.outcome.padEnd(7)} ${t.id.padEnd(44)} ${Math.round(t.wall_s)}s${t.timed_out ? " (hit wall)" : ""}  +${t.patch_lines} lines${t.types ? `  types: ${t.types}` : ""}${t.attempt && t.attempt > 1 ? `  (attempt ${t.attempt})` : ""}`);
     console.log(`          ${dir}/patch.diff`);
     if (t.fallback) console.log(`          failed twice. The planner's own fix passes the hidden tests (types: ${task?.reference_types || "not checked"}):\n          ${referencePatch(t.id)}`);
     if (task?.verdict) console.log(`          verdict: ${task.verdict.kind}${task.verdict.reason ? ` (${task.verdict.reason})` : ""}`);
   }
-  if (r.tasks.some((t) => outcomeLabel(t) === "green*")) console.log("  green* = passed, but the agent hit its time limit before finishing: review closely");
   if (r.tasks.some((t) => { const k = byId.get(t.id); return k && !k.verdict && k.status !== "queued"; })) console.log("  After reviewing: accept <id> --commit <sha> [--edited | --reference], or reject <id> --reason \"...\"");
 }
 
@@ -444,7 +443,7 @@ const AGENT_ARGS = ["--network", NET, "--cap-drop", "ALL", "--security-opt", "no
 let stopping = false;
 
 async function runTask(cfg: Config, t: Task, port: number, date: string, deadline: number) {
-  const work = join(CACHE, "work", date, t.id), ws = join(work, "ws"), gitDir = join(work, "git"), clean = join(work, "clean");
+  const work = join(CACHE, "work", date, t.id), ws = join(work, "ws"), gitDir = join(work, "git"), clean = join(work, "clean"), accept = join(work, "accept");
   const dir = attemptDir(t.id, (n) => existsSync(join(RESULTS, date, n))), out = join(RESULTS, date, dir);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(ws, { recursive: true });
@@ -511,9 +510,15 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
   // 3. Agent. Its wall clock leaves room for grading before the deadline.
   const maxWall = Math.min(t.max_wall_min, Math.floor((deadline - Date.now()) / 60_000) - GRADE_MARGIN_MIN);
   if (!infra && maxWall < 5) infra = "no time left in the window";
+  // Qwen Code is sized to the server's real window (agent-container qwenSettings); never guess it.
+  let nCtx = 0;
+  if (!infra && !stopping) {
+    try { nCtx = await serverContext(localInferenceOrigin(String(port)), cfg.model_alias); }
+    catch (e) { infra = `model server: ${(e as Error).message}`; }
+  }
   const run = infra || stopping ? null : await runAgent({
     ws, qcfg: join(work, "qcfg"), name: `nl-agent-${t.id}`, prompt: t.prompt + (t.feedback ? retrySection(t.feedback, applied) : "") + FOOTER(t.verify, typesFooter(types0)),
-    model: cfg.model_alias, baseUrl: `http://${PROXY}:${port}/v1`, maxWall: `${maxWall}m`,
+    model: cfg.model_alias, baseUrl: `http://${PROXY}:${port}/v1`, maxWall: `${maxWall}m`, nCtx,
     hardTimeoutMs: (maxWall + 3) * 60_000, dockerArgs: AGENT_ARGS,
   });
   if (run?.infra_error) infra = `model server: ${run.result_excerpt}`;
@@ -529,11 +534,18 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
 
   // 5. Grade the patch offline, in the clean copy: new type errors, the task's verify, then hidden acceptance
   //    tests (overlaid in-container). Types go first, before any of the agent's own code has run there.
+  //    Acceptance gets its own patched copy, taken before verify: verify runs the agent's tests, which could
+  //    rewrite node_modules, ignored files or sources there and so make acceptance pass (finding c995f3d9).
+  //    An acceptance_cmd that needs build output must build it itself.
   let verifyOk = false, acceptanceOk: boolean | null = null, typesOk: boolean | null = null, types = "n/a: not run";
   let typeErrors: string[] = [], verifyLog = "", acceptanceLog = "";
   if (!infra && run && !stopping && patch) {
     const why = await applyPatch(clean, patchFile, join(work, "patch"), `nl-grade-${t.id}-d`);
     if (why) infra = `grading: the patch doesn't apply to a clean copy: ${why}`;
+  }
+  if (!infra && run && !stopping && t.has_acceptance) {
+    const c = sh(["cp", "-a", "--reflink=auto", clean, accept]);
+    if (!c.ok) infra = `acceptance copy: ${c.err.trim().slice(0, 200)}`;
   }
   if (!infra && run && !stopping) {
     const ty = await gradeTypes(clean, types0, tsKeep, `nl-grade-${t.id}-t`);
@@ -544,13 +556,13 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
     verifyOk = v.status === 0;
     verifyLog = v.timedOut ? `${v.stdout}\n(timed out)` : v.stdout;
     if (t.has_acceptance) {
-      const a = await runOffline(clean, `${t.acceptance_cmd ?? t.verify} 2>&1`, 10 * 60_000, { name: `nl-grade-${t.id}-a`, overlay: join(QUEUE, t.id, "acceptance") });
+      const a = await runOffline(accept, `${t.acceptance_cmd ?? t.verify} 2>&1`, 10 * 60_000, { name: `nl-grade-${t.id}-a`, overlay: join(QUEUE, t.id, "acceptance") });
       writeFileSync(join(out, "acceptance.log"), a.stdout.slice(-20_000));
       acceptanceOk = a.status === 0;
       acceptanceLog = a.stdout;
     }
   }
-  rmSync(clean, { recursive: true, force: true }); // can be half a gigabyte of node_modules
+  for (const d of [clean, accept]) rmSync(d, { recursive: true, force: true }); // each can be half a gigabyte of node_modules
   if (!run && !infra) infra = "stopped before the agent ran";
   // Killed by the deadline or a signal mid-task: not the model's fault, don't burn an attempt.
   if (stopping && !infra && !(verifyOk && acceptanceOk !== false && typesOk !== false)) infra = "cut off by the deadline";
@@ -569,7 +581,7 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
   const next = afterRun(t, outcome, date, wall_s, failed ? retryFeedback({ timedOut: run?.timedOut ?? false, verifyOk, verifyLog, typeErrors, acceptanceOk, acceptanceLog }) : undefined);
   if (failed) cpSync(patchFile, prior);
   saveTask(next);
-  log(`${t.id}: ${outcomeLabel({ outcome, timed_out: run?.timedOut ?? false })} (${Math.round(wall_s)}s, +${patch_lines} lines, types ${types}${infra ? `, ${infra}` : ""})`);
+  log(`${t.id}: ${outcome} (${Math.round(wall_s)}s, +${patch_lines} lines, types ${types}${infra ? `, ${infra}` : ""})`);
   return { next, row: { id: t.id, outcome, wall_s, timed_out: run?.timedOut ?? false, patch_lines, types, attempt: t.attempts + 1, dir, fallback: (next.status === "parked" && existsSync(referencePatch(t.id))) || undefined } };
 }
 

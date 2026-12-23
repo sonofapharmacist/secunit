@@ -19,6 +19,36 @@ export const QWEN_SETTINGS = {
 };
 
 /**
+ * Qwen Code settings for one run, sized to the server's real context. Without this, Qwen Code
+ * caps every reply at 32,768 tokens and assumes a 262K window for any Qwen model. On 2026-12-19
+ * a Qwen4 xhigh run thought for ~26K tokens, was cut off at 32,768 mid tool call, and resent the
+ * identical request until the wall clock ran out: three tasks scored 0 for a client setting.
+ * With contextWindowSize set, Qwen Code budgets each reply to the room left in the window.
+ * It estimates its own system prompt and tools at ~30K tokens, so a 64K server leaves only ~33K.
+ */
+export function qwenSettings(nCtx: number) {
+  return { ...QWEN_SETTINGS, model: { generationConfig: { contextWindowSize: nCtx, samplingParams: { max_tokens: nCtx } } } };
+}
+
+/** Below this, an agent's reply room is no better than Qwen Code's 32K default. */
+export const MIN_AGENT_CTX = 65_536;
+
+/**
+ * The context size a llama-server (or router model) really runs with, from /props. Throws when it
+ * can't be read: guessing is how the 2026-12-19 runs went wrong.
+ */
+export async function serverContext(origin: string, model: string): Promise<number> {
+  for (const path of [`/props?model=${encodeURIComponent(model)}`, "/props"]) {
+    const r = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (!r?.ok) continue;
+    const j = (await r.json().catch(() => null)) as { default_generation_settings?: { n_ctx?: number }; n_ctx?: number } | null;
+    const n = Number(j?.default_generation_settings?.n_ctx ?? j?.n_ctx);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  throw new Error(`can't read n_ctx for ${model} from ${origin}/props`);
+}
+
+/**
  * Per-container limits. your-pai-host is 4 CPUs / 7 GB and also runs Pulse; two agents plus grading
  * must not be able to starve it.
  */
@@ -82,6 +112,7 @@ export interface AgentOpts {
   model: string;         // llama-server alias, sent as the OpenAI model name
   baseUrl: string;       // OpenAI base URL as seen from inside the container, ending in /v1
   maxWall: string;       // qwen --max-wall-time, e.g. "25m"
+  nCtx: number;          // the server's real context size, from serverContext(); required so no caller forgets it
   dockerArgs?: string[]; // extra `docker run` flags (network, caps, read-only)
   hardTimeoutMs?: number;
 }
@@ -110,7 +141,7 @@ export function parseTranscript(raw: string, stderr = ""): Pick<AgentRun, "num_t
 
 export async function runAgent(o: AgentOpts): Promise<AgentRun> {
   mkdirSync(o.qcfg, { recursive: true });
-  writeFileSync(join(o.qcfg, "settings.json"), JSON.stringify(QWEN_SETTINGS));
+  writeFileSync(join(o.qcfg, "settings.json"), JSON.stringify(qwenSettings(o.nCtx)));
   Bun.spawnSync(["chmod", "-R", "a+rwX", o.qcfg]);
 
   const t0 = Date.now();

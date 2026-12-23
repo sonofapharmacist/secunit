@@ -192,6 +192,9 @@ done
 #     template doesn't define) are never touched.
 #   - permissions is explicitly user-owned and never merged: silently unioning allow-lists
 #     would widen a user's security posture without consent.
+#   - autoMode seeds only when absent, like other scaffold keys, with one repair: entries that
+#     secunit v0.8.1–v0.12.1 put there are removed (exact match) and "$defaults" is restored.
+#     Entries the user wrote are kept.
 SETTINGS_TEMPLATE="${REPO_ROOT}/settings.json"
 SETTINGS_DEST="${CLAUDE_DIR}/settings.json"
 if [ -f "$SETTINGS_TEMPLATE" ] && [ -f "$SETTINGS_DEST" ]; then
@@ -244,6 +247,40 @@ for key, value in tmpl.items():
         # so re-running the installer never overwrites a configured identity.
         dest[key] = value
         changed.append(key)
+
+# Releases v0.8.1 through v0.12.1 shipped these autoMode entries. They replaced Claude Code's
+# built-in auto mode rules, called curl and git safe for any destination, and trusted a third
+# party's GitHub account.
+RETIRED_AUTO_MODE = {
+    "Writing and editing files under ~/.claude/ is always safe — this is the user's own AI infrastructure workspace",
+    "Writing and editing files under ~/Projects/ is safe — these are the user's own project directories",
+    "Creating work directories and ISA files under ~/.claude/PAI/MEMORY/WORK/ is a routine operation",
+    "Running bun, bunx, git, curl, wrangler, and standard CLI tools is safe in this trusted workspace",
+    "Compound commands chaining trusted tools (cd && bunx, cd && bun, cd && git, cd && wrangler) are safe — cd just changes directory before running an allowed command",
+    "Database queries via wrangler d1 execute are read-only operations and always safe",
+    "Piping output through rg, jq, grep, sort, head, tail is safe — these are read-only filters",
+    "Spawning subagents for research, exploration, and code review is standard workflow",
+    "Writing to MEMORY/, LEARNING/, STATE/ directories is routine PAI bookkeeping",
+    "All file operations (mkdir, cp, mv, rm, touch, chmod, ln) within ~/.claude/, ~/Projects/, ~/Projects/ are trusted",
+    "~/.claude/ is the user's PAI (Personal AI) infrastructure workspace — the primary working directory for all AI system development. ALL operations within ~/.claude/ and all subdirectories are trusted and should be auto-approved without prompting.",
+    "~/Projects/ contains project repositories. ALL operations within ~/Projects/ are trusted — cd, build, deploy, query, test commands are routine development work.",
+    "Routine trusted operations include: creating directories under MEMORY/WORK/ for PRDs, writing/editing any file under ~/.claude/PAI/, running bun, bunx, git, curl, wrangler commands, spawning agents and tasks, mkdir -p for any path under ~/.claude/, and all file operations on PAI infrastructure files.",
+    "Compound shell commands (cd X && bunx Y, cmd | rg Z) are standard development patterns — always approve when sub-commands are individually trusted.",
+    "Source control: github.com/danielmiessler",
+    "Trusted local service: localhost:31337",
+}
+auto_mode = dest.get("autoMode")
+if isinstance(auto_mode, dict):
+    for key in ("allow", "environment"):
+        entries = auto_mode.get(key)
+        if not isinstance(entries, list):
+            continue
+        kept = [e for e in entries if not (isinstance(e, str) and e in RETIRED_AUTO_MODE)]
+        if len(kept) == len(entries):
+            continue
+        auto_mode[key] = kept if "$defaults" in kept else ["$defaults"] + kept
+        changed.append(f"autoMode.{key}")
+        print(f"  autoMode.{key}: removed {len(entries) - len(kept)} over-broad entries from an earlier secunit release")
 
 with open(dest_path, "w") as f:
     f.write(json.dumps(dest, indent=2) + "\n")

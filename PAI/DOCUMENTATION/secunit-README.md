@@ -43,6 +43,16 @@ check that the harness is actually wired up. Then run `/interview` to set up you
 
 **Requirements:** Claude Code, Bun, macOS or Linux.
 
+### Updating
+
+> **On 0.8.1 through 0.12.1? Update now.** Those versions weakened Claude Code's auto mode rules on your machine. The [changelog](CHANGELOG.md) explains what happened and how to check the fix.
+
+```bash
+cd ~/.claude/secunit && git pull && bash install.sh
+```
+
+This updates secunit's settings. It doesn't replace files you already have, so check the changelog for any code you need to copy over.
+
 ---
 
 ## Your first ten minutes

@@ -8,6 +8,59 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [0.12.2] — 2026-12-22
+
+**If you installed any version from 0.8.1 to 0.12.1, update now.** Those releases weakened Claude Code's auto mode on your machine, and that was our mistake.
+
+**What was wrong.** Auto mode uses a list of trusted places to decide when an action might be sending your data somewhere it shouldn't. secunit shipped its own list, which replaced Claude Code's built-in rules instead of adding to them. It also called `curl` and `git` safe wherever they send data, and it trusted a GitHub account that isn't yours (`github.com/danielmiessler`, left over from the project secunit is based on). Claude Code's separate block and exfiltration rules stayed on, but they were working from a bad list. We don't know of anyone being harmed by this.
+
+**How to fix it.** This removes only the entries secunit added and keeps any you wrote. Your old settings are saved to `~/.claude/settings.json.secunit-backup`.
+
+```bash
+cd ~/.claude/secunit && git pull && bash install.sh
+```
+
+**If you added your own hooks or status line, copy that backup somewhere safe before you restart.** The installer resets `hooks` and `statusLine` to secunit's, so you'll need to add yours back from the backup. Running the installer again overwrites the backup. We're fixing both in the next release.
+
+Restart Claude Code, then check it. Both lists should include `"$defaults"`:
+
+```bash
+jq .autoMode ~/.claude/settings.json
+```
+
+You may see a few more prompts or blocks than before. If one gets in your way, add the specific host you trust to `autoMode.environment`.
+
+**That command fixes the setting only.** The installer never replaces files you already have, so it doesn't update secunit's code, even though the version number changes. To get the other fixes below, copy the code over too. This overwrites any edits you made in these two folders:
+
+```bash
+cp -r ~/.claude/secunit/hooks ~/.claude/
+cp -r ~/.claude/secunit/PAI/TOOLS ~/.claude/PAI/
+cd ~/.claude/PAI/TOOLS && bun install
+```
+
+If you set up Whetstone's kernel jail, rerun its installer after that: `sudo bash ~/.claude/PAI/TOOLS/whetstone/scripts/install-jail.sh`
+
+### Security
+- **Auto mode keeps Claude Code's built-in rules**, as described above. The release process now refuses to ship any other `autoMode` block.
+- **Whetstone catches more hidden text.** Text hidden with CSS comments or escapes, or placed in tags a browser never displays, no longer reaches the model. Neither do comments in GitHub Markdown files, including those inside code samples.
+- **Whetstone's link handling is stricter.** More characters that could end a link early are escaped, and brackets in a label no longer get around the spoofed-link check.
+- **An out-of-date Whetstone jail now refuses to run** (exit 5) and prints the command that updates it. `whetstone jail-status` checks it.
+- **Dependencies:** `vite` 6.4.6 (critical, used only to build the pipeline monitor page) and `parse5` 8.1.1 (high).
+
+### Fixed
+- A hidden element with no closing tag no longer makes Whetstone drop the visible text after it.
+- If `rtk` or `jq` is missing, you now get a message once per session. Output compression used to turn off silently.
+- The night lane (off by default) no longer passes a task that was cut off at its time limit.
+- A fresh install shows the right secunit version. It used to show the previous one.
+
+### Changed
+- The morning digest can say what a failed job's exit code means, such as an outage or a regression.
+
+### Removed
+- `HarvestExecutor.ts` and the Fabric skill's auto-harvest step. Both depended on a hosted service that secunit doesn't include.
+
+---
+
 ## [0.12.1] — 2026-12-13
 
 More security fixes for Whetstone, the optional page reader. Update if you installed it.

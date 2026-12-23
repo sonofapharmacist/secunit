@@ -62,6 +62,7 @@ import {
   isSentinel,
   spawnScript,
   spawnClaude,
+  describeFailure,
 } from "./lib"
 
 import { startHooks, handleHooksRequestAsync, hooksHealth } from "./modules/hooks"
@@ -541,7 +542,7 @@ async function main() {
         state.jobs[job.name] = { lastRun: Date.now(), lastResult: "ok", consecutiveFailures: 0 }
       } catch (err) {
         const failures = (jobState?.consecutiveFailures ?? 0) + 1
-        state.jobs[job.name] = { lastRun: Date.now(), lastResult: "error", consecutiveFailures: failures }
+        state.jobs[job.name] = { lastRun: Date.now(), lastResult: "error", consecutiveFailures: failures, lastFailure: describeFailure(err, job.exitLabels) }
         lastError = String(err)
         log("error", `${job.name} failed`, {
           error: String(err),

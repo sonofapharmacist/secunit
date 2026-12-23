@@ -213,3 +213,43 @@ describe("log carries the body hash (SDR F7)", () => {
   test("sha256 from the header", () => expect(logLine(["fetch", "https://example.org/"], OK, 0, 1, true).sha256).toBe("ab".repeat(32)));
   test("no hash on refusal", () => expect(logLine(["fetch", "https://example.org/"], "", 3, 1, true).sha256).toBeNull());
 });
+
+describe("stale jail fails closed; jail-status reports it (2026-12-14)", () => {
+  const { jailVerdict, jailStatusReport, staleParts, srcHash, JAIL_UNUSABLE } = require("./Whetstone") as typeof import("./Whetstone");
+  const { mkdtempSync, mkdirSync, writeFileSync } = require("fs") as typeof import("fs");
+  const { join } = require("path") as typeof import("path");
+  const { tmpdir } = require("os") as typeof import("os");
+  test("stale jail → exit 5 with the install command, never 0", () => {
+    const v = jailVerdict("jailed", ["src/"], "/repo");
+    expect(v.exit).toBe(5);
+    expect(v.message).toContain("refusing to fetch");
+    expect(v.message).toContain("sudo bash /repo/scripts/install-jail.sh");
+  });
+  test("both parts stale are both named", () => expect(jailVerdict("jailed", ["src/", "scripts/sandbox.sh"]).message).toContain("src/ and scripts/sandbox.sh"));
+  test("current jail → 0; no jail → 0 (nothing for the sync step to do); broken → 5", () => {
+    expect(jailVerdict("jailed", []).exit).toBe(0);
+    expect(jailVerdict("none", []).exit).toBe(0);
+    expect(jailVerdict("broken", []).exit).toBe(JAIL_UNUSABLE);
+  });
+  test("5 is neither 3 (don't work around) nor 0", () => {
+    expect(JAIL_UNUSABLE).not.toBe(3);
+    expect(JAIL_UNUSABLE).not.toBe(0);
+  });
+  test("staleParts reads both checks from disk", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ws-parts-"));
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src", "x.ts"), "x");
+    writeFileSync(join(dir, "VERSION"), `src_sha256=${srcHash(join(dir, "src"))}\n`);
+    writeFileSync(join(dir, "sbx"), "same");
+    writeFileSync(join(dir, "repo.sh"), "same");
+    expect(staleParts(join(dir, "VERSION"), join(dir, "src"), join(dir, "sbx"), join(dir, "repo.sh"))).toEqual([]);
+    writeFileSync(join(dir, "src", "x.ts"), "y");
+    writeFileSync(join(dir, "repo.sh"), "new");
+    expect(staleParts(join(dir, "VERSION"), join(dir, "src"), join(dir, "sbx"), join(dir, "repo.sh"))).toEqual(["src/", "scripts/sandbox.sh"]);
+  });
+  test("report carries the installed commit and time; no VERSION → just the verdict", () => {
+    const r = jailStatusReport({ message: "whetstone: jail current" }, "commit=11473249\nsrc_sha256=ab\ninstalled=2026-12-14T14:26:21Z\n");
+    expect(r).toBe("whetstone: jail current\ninstalled: commit 11473249 at 2026-12-14T14:26:21Z");
+    expect(jailStatusReport({ message: "m" }, null)).toBe("m");
+  });
+});

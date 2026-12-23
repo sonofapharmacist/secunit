@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { afterRun, attemptDir, classify, digestLine, GRADE_MARGIN_MIN, MAX_ATTEMPTS, outcomeLabel, pickNext, slugify, type Task, windowEnd } from "./lane";
+import { afterRun, attemptDir, classify, digestLine, GRADE_MARGIN_MIN, MAX_ATTEMPTS, pickNext, slugify, type Task, windowEnd } from "./lane";
 
 const base: Task = {
   id: "t", prompt: "p", verify: "bun test", has_acceptance: false, max_wall_min: 25, priority: 0,
@@ -33,9 +33,9 @@ describe("pickNext", () => {
 });
 
 describe("classify / afterRun", () => {
-  test("green needs verify and acceptance; timeout with green tests is green", () => {
+  test("green needs verify and acceptance, and a finished run: a cut-off run is a timeout even if it passes", () => {
     expect(classify({ infra: false, timedOut: false, verifyOk: true, acceptanceOk: null, typesOk: true })).toBe("green");
-    expect(classify({ infra: false, timedOut: true, verifyOk: true, acceptanceOk: true, typesOk: true })).toBe("green");
+    expect(classify({ infra: false, timedOut: true, verifyOk: true, acceptanceOk: true, typesOk: true })).toBe("timeout");
     expect(classify({ infra: false, timedOut: false, verifyOk: true, acceptanceOk: false, typesOk: true })).toBe("red");
     expect(classify({ infra: false, timedOut: true, verifyOk: false, acceptanceOk: null, typesOk: true })).toBe("timeout");
     expect(classify({ infra: true, timedOut: false, verifyOk: true, acceptanceOk: true, typesOk: true })).toBe("infra");
@@ -52,19 +52,20 @@ describe("classify / afterRun", () => {
   });
 });
 
-describe("type gate and green*", () => {
+describe("type gate and cut-off runs", () => {
   const ok = { infra: false, timedOut: false, verifyOk: true, acceptanceOk: true };
   test("new type errors block green; an unjudgeable project doesn't", () => {
     expect(classify({ ...ok, typesOk: false })).toBe("red");
     expect(classify({ ...ok, timedOut: true, typesOk: false })).toBe("timeout");
     expect(classify({ ...ok, typesOk: null })).toBe("green");
   });
-  test("a green run that hit the time limit is labelled green* and named in the digest", () => {
-    const t = { id: "a", outcome: "green" as const, wall_s: 1500, timed_out: true, patch_lines: 3 };
-    expect(outcomeLabel(t)).toBe("green*");
-    expect(outcomeLabel({ ...t, timed_out: false })).toBe("green");
-    expect(outcomeLabel({ outcome: "timeout", timed_out: true })).toBe("timeout");
-    expect(digestLine({ date: "d", tasks: [t] })!.line).toContain("1 green (1 cut off");
+  test("a passing run that hit the time limit stays queued and resumes from its patch (2026-12-14 invisible-markdown)", () => {
+    const outcome = classify({ ...ok, timedOut: true, typesOk: true });
+    expect(outcome).toBe("timeout");
+    const t = afterRun(base, outcome, "2026-12-14", 1503, "It ran out of time before finishing.");
+    expect([t.status, t.attempts]).toEqual(["queued", 1]);
+    expect(t.feedback).toContain("ran out of time");
+    expect(digestLine({ date: "d", tasks: [{ id: "a", outcome, wall_s: 1503, timed_out: true, patch_lines: 3 }] })!.line).toContain("1 task, 0 green");
   });
 });
 

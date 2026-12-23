@@ -75,6 +75,8 @@ chk "settings: pai.version present" \
   "python3 -c \"import json; d=json.load(open('/root/.claude/settings.json')); v=d.get('pai',{}).get('version',''); assert v\""
 chk "settings: pai.algorithmVersion present" \
   "python3 -c \"import json; d=json.load(open('/root/.claude/settings.json')); v=d.get('pai',{}).get('algorithmVersion',''); assert v\""
+chk "settings: autoMode keeps Claude Code defaults" \
+  "python3 -c \"import json; a=json.load(open('/root/.claude/settings.json'))['autoMode']; assert a=={'allow':['\\\$defaults'],'environment':['\\\$defaults']}\""
 
 # --- Public skills ---
 for s in Interview Knowledge Research ISA Agents Council Telos Aphorisms Delegation \

@@ -91,8 +91,9 @@ timeout_ms = 1800000
 [[job]]
 name = "workload-bench-flash-canary"
 schedule = "0 3 * * 0"
+exit_labels = { 1 = "regression", 2 = "crash", 3 = "write fence", 4 = "outage" }
 type = "script"
-command = "bun run ../TOOLS/FreeTierEvals/workload_bench.ts --model agyhydrogen --reps 1 --use-cases code-review-diff,isa-criteria-authoring,knowledge-note-synthesis,prompt-classify-mode-tier,threat-model-design,tldr-categorize --threshold-file ../USER/Evals/WorkloadBench/canary-floors.yaml"
+command = "bun run ../TOOLS/FreeTierEvals/workload_bench.ts --model agyhydrogen --reps 1 --use-cases code-review-diff,isa-criteria-authoring,knowledge-note-synthesis,prompt-classify-mode-tier,threat-model-design --threshold-file ../USER/Evals/WorkloadBench/canary-floors.yaml"
 output = "log"
 enabled = true
 timeout_ms = 3600000

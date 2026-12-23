@@ -34,6 +34,7 @@ import { parse as parseYaml, stringify as yamlStringify } from 'yaml'
 import { runSemanticLeakScan, PROSE_EXTS, type SemanticFlag } from './SemanticLeakGate'
 import { changelogSection, githubRepoSlug } from './lib/changelog-section'
 import { filterSkillRoutingLines } from './lib/skill-routing-filter'
+import { SHIPPED_AUTO_MODE, autoModeProblems } from './lib/auto-mode-policy'
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -332,7 +333,7 @@ function stageWhetstone() {
 
 // ── Strip: remove private zones ───────────────────────────────────────────────
 
-function strip() {
+function strip(version: string) {
   log('\n🔥 Stripping private zones')
   const pai = join(STAGE_ROOT, 'PAI')
   const skills = join(STAGE_ROOT, 'skills')
@@ -593,7 +594,7 @@ function strip() {
   }
 
   // --- settings.json → sanitized template ----------------------
-  sanitizeSettingsJson(pai)
+  sanitizeSettingsJson(pai, version)
   // Promote settings.json to repo root so bundle-copy install picks it up at ~/.claude/settings.json
   const settingsPai = join(STAGE_ROOT, 'PAI', 'settings.json')
   if (existsSync(settingsPai)) {
@@ -648,7 +649,7 @@ function buildSecunitTips(): string[] {
   ]
 }
 
-function sanitizeSettingsJson(stageDir: string): void {
+function sanitizeSettingsJson(stageDir: string, version: string): void {
   const src = join(CLAUDE_DIR, 'settings.json')
   if (!existsSync(src)) { log('  ⚠ settings.json not found — skipping template generation'); return }
 
@@ -659,8 +660,12 @@ function sanitizeSettingsJson(stageDir: string): void {
   raw.daidentity = { name: '', fullName: '', displayName: '', color: raw.daidentity?.color ?? '#3B82F6' }
   raw.feedbackSurveyState = {}
 
-  // Sync algorithmVersion from ALGORITHM/LATEST — settings.json can drift behind LATEST
-  raw.pai = Object.assign(raw.pai ?? {}, { algorithmVersion: ALGO_VERSION_LATEST })
+  // The live autoMode block names the principal's own trusted hosts; ship Claude Code's defaults instead
+  raw.autoMode = SHIPPED_AUTO_MODE
+
+  // Sync algorithmVersion from ALGORITHM/LATEST — settings.json can drift behind LATEST. The live
+  // version is stamped only after a push, so it is still the previous release's here.
+  raw.pai = Object.assign(raw.pai ?? {}, { algorithmVersion: ALGO_VERSION_LATEST, version })
 
   // Strip personal env vars; keep system-level timeouts
   const keepEnv = new Set(['BASH_DEFAULT_TIMEOUT_MS', 'API_TIMEOUT_MS'])
@@ -1207,6 +1212,26 @@ async function runProseTipGate(): Promise<{ pass: boolean; flagged: FlaggedTip[]
   return { pass: false, flagged }
 }
 
+// ── Auto mode gate ────────────────────────────────────────────────────────────
+//
+// Both staged settings.json copies must carry exactly SHIPPED_AUTO_MODE. Anything else would widen
+// every installer's trust boundary. A missing or unparseable file fails: install.sh needs it.
+
+function runAutoModeGate(): boolean {
+  log('\n🚦 Running auto mode gate (settings.json autoMode)')
+  const problems: string[] = []
+  for (const rel of ['settings.json', join('PAI', 'settings.json')]) {
+    try {
+      const found = autoModeProblems(JSON.parse(readFileSync(join(STAGE_ROOT, rel), 'utf-8')))
+      problems.push(...found.map((f) => `${rel}: ${f}`))
+    } catch (e) { problems.push(`${rel}: unreadable (${String(e)})`) }
+  }
+  if (problems.length === 0) { log('  ✓ Auto mode gate: clean'); return true }
+  fail(`Auto mode gate: ${problems.length} problem(s)`)
+  for (const f of problems) log(`    ${f}`)
+  return false
+}
+
 // ── Semantic leak gate (advisory, local-only) ─────────────────────────────────
 //
 // The deterministic gates above match known patterns. This one asks a LOCAL
@@ -1670,20 +1695,22 @@ async function main() {
     process.exit(1)
   }
 
-  strip()
+  strip(version)
   sanitize()
 
   const adrOk = runAdrStubGate()
   checkCatalogFreshness() // advisory: warns, never blocks
   const secretOk = runSecretScan()
+  const autoModeOk = runAutoModeGate()
   const { pass: identOk, hits } = runIdentifierGate()
   const { pass: privZoneOk, unlisted } = runPrivateZoneGate()
   const { pass: proseTipOk, flagged } = await runProseTipGate()
 
-  if (!adrOk || !secretOk || !identOk || !privZoneOk || !proseTipOk) {
+  if (!adrOk || !secretOk || !autoModeOk || !identOk || !privZoneOk || !proseTipOk) {
     fail(`\nRelease gate FAILED`)
     fail(`  ADR stub gate: ${adrOk ? 'pass' : 'FAIL'}`)
     fail(`  SecretScan: ${secretOk ? 'pass' : 'FAIL'}`)
+    fail(`  Auto mode gate: ${autoModeOk ? 'pass' : 'FAIL'}`)
     fail(`  Identifier gate: ${identOk ? 'pass' : `FAIL (${hits.length} hits)`}`)
     fail(`  Private-zone gate: ${privZoneOk ? 'pass' : `FAIL (${unlisted.length} unlisted)`}`)
     fail(`  Prose-tip gate: ${proseTipOk ? 'pass' : `FAIL (${flagged.length} flagged)`}`)

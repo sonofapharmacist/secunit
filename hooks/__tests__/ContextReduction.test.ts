@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
+import { mkdtempSync, rmSync, symlinkSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 
 // Contract test for the RTK rewrite hook: rewrite only when stdout reaches
@@ -60,4 +62,33 @@ describe('shape', () => {
       expect(r.stdout.trim()).toBe('')
     }
   })
+})
+
+describe('missing dependency is visible, once per session', () => {
+  // PATH holding only the named tools, plus an isolated TMPDIR for the markers.
+  function withTools(tools: string[], body: (call: (session: string) => string) => void) {
+    const dir = mkdtempSync(join(tmpdir(), 'rtk-hook-'))
+    try {
+      for (const tool of tools) symlinkSync(Bun.which(tool)!, join(dir, tool))
+      body((session) => {
+        const input = JSON.stringify({ session_id: session, tool_name: 'Bash', tool_input: { command: 'git status' } })
+        const r = spawnSync(Bun.which('bash')!, [HOOK], { input, encoding: 'utf-8', stdio: 'pipe', env: { PATH: dir, TMPDIR: dir } })
+        expect(r.status).toBe(0)
+        return r.stdout.trim()
+      })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  for (const [missing, present] of [['rtk', 'jq'], ['jq', 'rtk']]) {
+    test(`${missing} missing`, () => withTools(['cat', 'mkdir', present], (call) => {
+      const out = JSON.parse(call('s1'))
+      expect(out.systemMessage).toContain(`${missing} not found`)
+      expect(out.hookSpecificOutput.additionalContext).toContain(`${missing} not found`)
+      expect(out.hookSpecificOutput.updatedInput).toBeUndefined()
+      expect(out.hookSpecificOutput.permissionDecision).toBeUndefined()
+      expect(call('s1')).toBe('')
+      expect(call('s2')).not.toBe('')
+    }))
+  }
 })

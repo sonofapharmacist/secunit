@@ -26,6 +26,7 @@ import { spawnSync } from "child_process"
 import { loadNotificationSettings, ntfyChannel } from "./NotifyChannels"
 import { countByStatus, isOpen, loadQueue, type Status } from "../TOOLS/lib/review-queue"
 import { digestLine, type LaneReport } from "../TOOLS/NightLane/lane"
+import { COURIER_RELEASE_RE, courierReleases } from "../TOOLS/NightWatch"
 
 const DAY = 24 * 60 * 60_000
 
@@ -156,9 +157,13 @@ export function buildDigest(d: DigestInput): Digest {
     out.push("")
   }
   if (pushed.length) {
+    // Courier releases log twice each (held overnight, then released): one line for all of them; headlines are in Night Watch.
+    const releases = courierReleases(pushed)
+    const rest = pushed.filter((a) => !(a.source === "courier-release" && COURIER_RELEASE_RE.test(a.message)))
     out.push(`**Pushed or held (${pushed.length})**`)
-    for (const a of pushed.slice(0, 15)) out.push(`- ${a.severity} ${a.source ?? "?"}: ${a.title}${a.governor && a.governor !== "send" ? ` _(${a.governor})_` : ""}`)
-    if (pushed.length > 15) out.push(`- …and ${pushed.length - 15} more`)
+    if (releases.size) out.push(`- 📰 courier-release: ${releases.size} release${releases.size === 1 ? "" : "s"} (${pushed.length - rest.length} pings merged)`)
+    for (const a of rest.slice(0, 15)) out.push(`- ${a.severity} ${a.source ?? "?"}: ${a.title}${a.governor && a.governor !== "send" ? ` _(${a.governor})_` : ""}`)
+    if (rest.length > 15) out.push(`- …and ${rest.length - 15} more`)
     out.push("")
   }
   out.push("**Nightly review**")
@@ -266,6 +271,13 @@ export function enabledJobs(toml: string): Set<string> {
   return out
 }
 
+/** Enabled jobs with failures. lastFailure (e.g. "outage, exit 4") says which kind; states written before 2026-12-15 only have lastResult. */
+export function failingFromState(state: { jobs?: Record<string, any> }, enabled: Set<string>): DigestInput["failingJobs"] {
+  return Object.entries<any>(state.jobs ?? {})
+    .filter(([name, j]) => enabled.has(name) && (j.consecutiveFailures ?? 0) > 0)
+    .map(([name, j]) => ({ name, failures: j.consecutiveFailures, lastResult: String(j.lastFailure ?? j.lastResult ?? "?") }))
+}
+
 export function gather(now: number): DigestInput {
   const since = now - DAY
   const alerts = readJsonl<AlertRow>(join(PAI, "MEMORY", "OBSERVABILITY", "alerts.jsonl")).filter((a) => Date.parse(a.ts) >= since)
@@ -275,9 +287,7 @@ export function gather(now: number): DigestInput {
     const state = JSON.parse(readFileSync(join(PAI, "PULSE", "state", "state.json"), "utf-8"))
     // Disabled jobs keep stale failure counts in state; only enabled ones are news.
     const enabled = enabledJobs(readFileSync(join(PAI, "PULSE", "PULSE.toml"), "utf-8"))
-    failingJobs = Object.entries<any>(state.jobs ?? {})
-      .filter(([name, j]) => enabled.has(name) && (j.consecutiveFailures ?? 0) > 0)
-      .map(([name, j]) => ({ name, failures: j.consecutiveFailures, lastResult: String(j.lastResult ?? "?") }))
+    failingJobs = failingFromState(state, enabled)
   } catch { /* no state yet */ }
 
   const queue = loadQueue(join(PAI, "MEMORY", "STATE", "code-review-queue.jsonl"))

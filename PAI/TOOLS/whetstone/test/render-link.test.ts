@@ -56,3 +56,30 @@ describe("link targets cannot close the markdown link early (9c5d9f13)", () => {
     expect(await md(`<p><a href="https://other.org/plain?x=1#top">x</a></p>`)).toBe("[x](https://other.org/plain?x=1#top)");
   });
 });
+
+describe("cross-origin bare ?/#, userinfo, and bracket-stripped spoof checks", () => {
+  test("bare # does not corrupt cross-origin path", async () => {
+    expect(await md(`<p><a href="https://other.test/page#">x</a></p>`)).toBe("[x](https://other.test/page)");
+  });
+  test("bare ?# does not duplicate cross-origin path", async () => {
+    expect(await md(`<p><a href="https://other.test/p?#">x</a></p>`)).toBe("[x](https://other.test/p)");
+  });
+  test("userinfo with ) is dropped instead of closing the link early", async () => {
+    expect(await md(`<p><a href="https://paypal.com)@evil.test/">click</a></p>`)).toBe("[click](https://evil.test/)");
+  });
+  test("userinfo with ) before an IPv6 host is dropped while keeping host brackets", async () => {
+    expect(await md(`<p><a href="http://paypal.com)@[::1]/">click</a></p>`)).toBe("[click](http://[::1]/)");
+  });
+  test("userinfo with ) cannot spoof a trusted host label", async () => {
+    expect(await md(`<p><a href="https://evil.test)@trusted.com/">trusted.com</a></p>`)).toBe("[trusted.com](https://trusted.com/)");
+  });
+  test("angle brackets, spaces, and ] in target tail are encoded", async () => {
+    expect(await md(`<p><a href="https://other.org/a<b>c d?q=1]2">x</a></p>`)).toBe("[x](https://other.org/a%3Cb%3Ec%20d?q=1%5D2)");
+  });
+  test("brackets inside a spoofed domain label still warn after stripping", async () => {
+    expect(await md(`<p><a href="https://evil.test/x">paypal[].com</a></p>`)).toBe("[paypal.com](https://evil.test/x) (→ evil.test)");
+  });
+  test("leading bracketed whitespace cannot hide a spoofed domain label", async () => {
+    expect(await md(`<p><a href="https://evil.test/x">[ ]paypal.com</a></p>`)).toBe("[paypal.com](https://evil.test/x) (→ evil.test)");
+  });
+});

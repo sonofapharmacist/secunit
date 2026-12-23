@@ -6,7 +6,10 @@
 set -euo pipefail
 GPU=${1:?gpu}; PORT=${2:?port}
 MODEL=${NIGHTLANE_MODEL:-/data/models/qwen38-27b/Qwen3.8-27B-UD-Q4_K_XL.gguf}
-CUDA_VISIBLE_DEVICES=$GPU setsid nohup /usr/local/bin/llama-server -m "$MODEL" -ngl 99 --host 0.0.0.0 --port "$PORT" \
+# Same symlink prod uses, so the lane follows prod's build (v1.2.0 since 2026-12-19) and its rollback.
+BIN=$HOME/llama-units/llama-server
+[ -x "$BIN" ] || { echo "q38-serve.sh: $BIN missing or not executable" >&2; exit 1; }
+CUDA_VISIBLE_DEVICES=$GPU setsid nohup "$BIN" -m "$MODEL" -ngl 99 --host 0.0.0.0 --port "$PORT" \
   -c 65536 -np 1 --cache-ram 0 --alias qwen38_27b_b4096 --jinja \
   --reasoning-budget 4096 --reasoning-budget-message "
 

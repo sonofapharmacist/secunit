@@ -338,9 +338,25 @@ function loadArchState(): ArchState | null {
   }
 }
 
+/**
+ * Writes only when something besides the timestamp changed. Both machines regenerate these files on
+ * session end, and timestamp-only edits left the repo dirty and conflicting on every sync. The mtime is
+ * still bumped, because RebuildArchSummary.ts uses it to tell whether the summary is current.
+ */
+function writeIfChanged(file: string, content: string, timestamp: RegExp): boolean {
+  const old = fs.existsSync(file) ? fs.readFileSync(file, "utf-8") : null;
+  if (old !== null && old.replace(timestamp, "") === content.replace(timestamp, "")) {
+    const now = new Date();
+    fs.utimesSync(file, now, now);
+    return false;
+  }
+  fs.writeFileSync(file, content, "utf-8");
+  return true;
+}
+
 function saveArchState(state: ArchState): void {
   fs.mkdirSync(DECISIONS_DIR, { recursive: true });
-  fs.writeFileSync(ARCH_STATE_FILE, JSON.stringify(state, null, 2) + "\n", "utf-8");
+  writeIfChanged(ARCH_STATE_FILE, JSON.stringify(state, null, 2) + "\n", /"lastUpdated": "[^"]*"/);
 }
 
 /** Extract pipeline domain names from the architecture doc's Pipeline Topology table */
@@ -489,8 +505,8 @@ function cmdGenerate(): void {
     : "";
   const stubsCreated = detectAndStub(archContent);
   const summary = generate();
-  fs.writeFileSync(SUMMARY_OUTPUT, summary);
-  console.log(`Generated ${SUMMARY_OUTPUT}`);
+  const wrote = writeIfChanged(SUMMARY_OUTPUT, summary, /^> Generated: \S+/m);
+  console.log(`${wrote ? "Generated" : "Already current:"} ${SUMMARY_OUTPUT}`);
   console.log(`  ${summary.split("\n").length} lines`);
   if (stubsCreated > 0) {
     console.log(`  ${stubsCreated} ADR stub(s) written to DOCUMENTATION/Decisions/`);

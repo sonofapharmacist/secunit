@@ -14,13 +14,18 @@
  * everything is committed) minus the paths that only change by hand review.
  * Per-machine runtime state is kept out by .gitignore, not here.
  *
+ * Runs nightly on your-pai-host (cron) and by hand on the work laptop, whose SSH key needs an unlocked agent.
+ * Every push from either machine, this job's or a manual one, goes through .githooks/pre-push, which
+ * scans the outgoing commits for secrets. The first sync on a machine turns that hook on.
+ *
  * Usage:
+ *   bun NightlySync.ts --install    # only turn on the push gate and merge settings
  *   bun NightlySync.ts              # commit, rebase, push; notify on failure
  *   bun NightlySync.ts --no-notify  # same, failures go to stdout only
  *
  * Env: PAI_SYNC_ROOT (default ~/.claude), PAI_NOTIFY_URL (default Pulse /notify).
  */
-import { existsSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { homedir, hostname } from 'os'
 import { join } from 'path'
 import { spawnSync } from 'child_process'
@@ -30,7 +35,8 @@ const NOTIFY_URL = process.env.PAI_NOTIFY_URL ?? 'http://localhost:31337/notify'
 const REMOTE = 'origin'
 const BRANCH = 'main'
 // Committed only after a deliberate review, never by the nightly job.
-const EXCLUDE = [':!settings.json', ':!hooks/security', ':!hooks/*.hook.ts', ':!PAI/USER/SECURITY']
+const HELD = ['settings.json', 'hooks/security', 'hooks/*.hook.ts', 'hooks/*.hook.sh', 'hooks/__tests__', 'PAI/USER/SECURITY']
+const EXCLUDE = HELD.map(p => `:!${p}`)
 
 interface GitResult { ok: boolean; out: string }
 
@@ -109,6 +115,22 @@ function rebaseOntoRemote(): { ok: true } | { ok: false; reason: string } {
   return { ok: true }
 }
 
+const HOOKS_DIR = '.githooks'
+
+/** Per-clone git settings: the push gate, and the merge driver named in .gitattributes. */
+function install(): string | null {
+  for (const [k, v] of [
+    ['core.hooksPath', HOOKS_DIR],
+    ['merge.arch-summary.name', 'Generated architecture files: keep one side, the next session rebuilds them'],
+    ['merge.arch-summary.driver', 'true'],
+  ]) {
+    const r = git('config', k, v)
+    if (!r.ok) return `git config ${k} failed: ${r.out}`
+  }
+  const gl = spawnSync('gitleaks', ['version'], { encoding: 'utf-8', stdio: 'pipe' })
+  return gl.status === 0 ? null : 'push gate is on, but gitleaks is not installed, so every push will be blocked until it is'
+}
+
 export async function sync(): Promise<string | null> {
   if (!existsSync(join(ROOT, '.git'))) return `${ROOT} is not a git repo`
   const busy = midOperation()
@@ -116,6 +138,11 @@ export async function sync(): Promise<string | null> {
 
   const branch = git('rev-parse', '--abbrev-ref', 'HEAD').out
   if (branch !== BRANCH) return `on branch '${branch}', expected '${BRANCH}'`
+  if (git('config', 'core.hooksPath').out !== HOOKS_DIR) {
+    const problem = install()
+    if (problem) return problem
+    console.log('push gate turned on')
+  }
 
   const add = git('add', '-A', '--', '.', ...EXCLUDE)
   if (!add.ok) return `git add failed: ${add.out.slice(-300)}`
@@ -124,6 +151,9 @@ export async function sync(): Promise<string | null> {
     if (!commit.ok) return `commit failed: ${commit.out.slice(-300)}`
     console.log(`committed ${git('rev-parse', '--short', 'HEAD').out}`)
   }
+
+  const held = git('status', '--short', '--', ...HELD).out
+  if (held) console.log(`held for you to review and commit:\n${held}`)
 
   // Two attempts: the other machine can push between our rebase and our push.
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -135,9 +165,25 @@ export async function sync(): Promise<string | null> {
     }
     const push = git('push', REMOTE, BRANCH)
     if (push.ok) { console.log(`pushed to ${REMOTE}/${BRANCH}`); return null }
-    if (attempt === 2) return `push rejected twice: ${push.out.slice(-300)}`
+    if (push.out.includes('PUSH BLOCKED')) return push.out.slice(-600)
+    if (attempt === 2) return `push failed twice: ${push.out.slice(-600)}`
   }
   return null
+}
+
+/** Read by hooks/lib/sync-status.ts at session start. `at` stays at the first failure in a row. */
+function recordStatus(failure: string | null): void {
+  const dir = join(ROOT, 'PAI/MEMORY/STATE')
+  const file = join(dir, 'sync-status.json')
+  let at = new Date().toISOString()
+  try {
+    const prev = JSON.parse(readFileSync(file, 'utf-8')) as { ok: boolean; at: string }
+    if (failure && !prev.ok) at = prev.at
+  } catch { /* first run */ }
+  try {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(file, JSON.stringify({ ok: !failure, at, ...(failure ? { reason: failure } : {}) }) + '\n')
+  } catch (e) { console.log(`could not record sync status: ${e}`) }
 }
 
 async function notify(reason: string): Promise<void> {
@@ -152,8 +198,14 @@ async function notify(reason: string): Promise<void> {
 }
 
 async function main(): Promise<number> {
+  if (process.argv.includes('--install')) {
+    const problem = install()
+    console.log(problem ?? 'push gate on')
+    return problem ? 1 : 0
+  }
   console.log(`[${new Date().toISOString()}] NightlySync ${ROOT}`)
   const failure = await sync()
+  recordStatus(failure)
   if (!failure) return 0
   console.log(`FAILED: ${failure}`)
   if (!process.argv.includes('--no-notify')) await notify(failure)

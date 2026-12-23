@@ -23,12 +23,12 @@
  * Usage:
  *   bun workload_bench.ts --model flash38 [--reps 5]
  *   bun workload_bench.ts --model flash38,haiku45,qwen3next --reps 5
- *   bun workload_bench.ts --model flash38 --use-cases tldr-categorize --cases 2 --reps 1   # smoke
+ *   bun workload_bench.ts --model flash38 --use-cases threat-model-design --cases 2 --reps 1   # smoke
  *   bun workload_bench.ts --compare [--csv <path>]           # WIN/TIE/LOSE table, flash38 vs others
  *   bun workload_bench.ts --model flash38 --threshold-file floors.yaml   # exit 1 + Pulse on regression
  *
  * Flags:
- *   --model <keys>         comma list: flash38 | agyhydrogen | agyneon | agycarbon | agyargon | agypro31 | sonnet | haiku45 | solarpro4 | qwen3next
+ *   --model <keys>         comma list: flash38 | agyhydrogen | agyhelium | agyneon | agycarbon | agyargon | agypro31 | sonnet | haiku45 | solarpro4 | qwen3next
  *   --subject <key>        subject for --compare (default flash38)
  *   --reps <n>             repetitions per case (default 5)
  *   --use-cases <names>    comma list (default: all under UseCases/)
@@ -155,7 +155,7 @@ async function callInferenceCli(args: string[], timeoutMs: number): Promise<{ ou
   const errText = await new Response(proc.stderr).text();
   const code = await proc.exited;
   clearTimeout(timer);
-  if (code !== 0 || !out.trim()) return { out: "", err: `Inference.ts exit ${code}: ${errText.split("\n").filter((l) => !l.includes("routing manifest")).join(" ").slice(0, 300)}`, ms: Date.now() - t0 };
+  if (code !== 0 || !out.trim()) return { out: "", err: `Inference.ts exit ${code}: ${errText.split("\n").filter((l) => l.trim() && !l.includes("routing manifest")).join(" ").replace(/Warning: this sign-in ends.*?unattended jobs\.\s*/g, "").slice(0, 600)}`, ms: Date.now() - t0 };
   return { out: out.trim(), ms: Date.now() - t0 };
 }
 
@@ -235,6 +235,7 @@ const MODELS: Record<string, ModelSpec> = {
   agyflash38: { key: "agyflash38", label: "Gemini 3.8 Flash Medium (agy jail) [RETIRED 2026-12-06: removed from agy]", concurrency: 2, call: (s, u) => withRetry(() => callAgy("gemini-3.8-flash-medium", s, u)) },
   agyflash38high: { key: "agyflash38high", label: "Gemini 3.8 Flash High (agy jail) [RETIRED 2026-12-06: removed from agy]", concurrency: 2, call: (s, u) => withRetry(() => callAgy("gemini-3.8-flash-high", s, u)) },
   agyhydrogen: { key: "agyhydrogen", label: "Gemini 4 Hydrogen Medium (agy jail)", concurrency: 2, call: (s, u) => withRetry(() => callAgy("gemini-4-hydrogen-medium", s, u)) },
+  agyhelium: { key: "agyhelium", label: "Gemini Helium Medium (agy jail)", concurrency: 2, call: (s, u) => withRetry(() => callAgy("gemini-helium-medium", s, u)) },
   agyneon: { key: "agyneon", label: "Gemini 4 Neon Medium (agy jail)", concurrency: 2, call: (s, u) => withRetry(() => callAgy("gemini-4-neon-medium", s, u)) },
   agycarbon: { key: "agycarbon", label: "Gemini 4 Carbon Medium (agy jail)", concurrency: 2, call: (s, u) => withRetry(() => callAgy("gemini-4-carbon-medium", s, u)) },
   agyargon: { key: "agyargon", label: "Gemini 4 Argon Medium (agy jail)", concurrency: 2, call: (s, u) => withRetry(() => callAgy("gemini-4-argon-medium", s, u)) },
@@ -243,6 +244,10 @@ const MODELS: Record<string, ModelSpec> = {
   haiku45: { key: "haiku45", label: "Haiku 4.5 (subscription)", concurrency: 3, call: (s, u) => withRetry(() => callHaiku(s, u), 2) },
   solarpro4: { key: "solarpro4", label: "Upstage Solar Pro 4 (OpenRouter)", concurrency: 3, call: (s, u, m) => withRetry(() => callOpenRouter("upstage/solar-pro4", s, u, m, true)) },
   qwen3next: { key: "qwen3next", label: "Qwen3-Next-80B-A3B (your-inference-host)", concurrency: 1, call: (s, u, m) => withRetry(() => callLlamacpp("qwen3_next_80b_a3b", s, u, m), 2) },
+  // 2026-12-17: Qwen4-35B-A3B at xhigh, eviction-mode on :11434 (served by launch-xhigh.sh).
+  qwen4xhigh: { key: "qwen4xhigh", label: "Qwen4-35B-A3B xhigh (your-inference-host, eviction-mode)", concurrency: 1, call: (s, u, m) => withRetry(() => callLlamacpp("qwen4_35b_a3b_xhigh", s, u, m), 2) },
+  // 2026-12-22: dondon Q5_K_S, reasoning budget 4096, served by the bench_lane router preset of the same name.
+  qwen4dondonb4096: { key: "qwen4dondonb4096", label: "Qwen4-35B-A3B dondon Q5_K_S b4096 (your-inference-host, bench_lane)", concurrency: 1, call: (s, u, m) => withRetry(() => callLlamacpp("qwen4_dondon_q5ks_agent_b4096", s, u, m), 2) },
   // Fast-tier slot (:11436). jackrongfast is historical: :11436 has served KAT since 2026-09-29.
   // katfast runs 4-wide to match the unit (-np 4 --kv-unified since 2026-09-30), so its ms columns include
   // contention from its own concurrent requests; compare pass^k across models, not latency.

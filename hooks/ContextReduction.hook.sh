@@ -19,19 +19,27 @@
 # `rtk rewrite` exits 3 on a rewrite and 1 on no rewrite, not the 0 its --help
 # claims, so we key on its output rather than its exit code.
 
-# Guards: pass through if dependencies are missing, but warn. A silent skip
-# looks exactly like RTK working (see feedback_rtk_hook_session_restart_required.md).
-if ! command -v rtk &>/dev/null; then
-  echo "[ContextReduction.hook.sh] rtk not found on PATH — RTK rewrite skipped, command passed through unmodified" >&2
-  exit 0
-fi
-if ! command -v jq &>/dev/null; then
-  echo "[ContextReduction.hook.sh] jq not found on PATH — RTK rewrite skipped, command passed through unmodified" >&2
-  exit 0
-fi
-
 INPUT=$(cat 2>/dev/null) || exit 0
 [ -z "$INPUT" ] && exit 0
+
+# Guards: pass through if a dependency is missing, but say so in the session.
+# stderr on exit 0 is never shown, so a missing binary used to look exactly like
+# RTK working (one machine ran without it unnoticed until 2026-12-22). Once per
+# session, tell the user (systemMessage) and the model (additionalContext).
+# jq may be the missing piece, so this uses fixed JSON and a bash regex.
+warn_missing() {
+  local sid="unknown" marker msg
+  [[ "$INPUT" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\" ]] && sid="${BASH_REMATCH[1]}"
+  marker="${TMPDIR:-/tmp}/pai-rtk-missing-$UID/$sid-$1"
+  [ -d "$marker" ] && exit 0
+  mkdir -p "$marker" 2>/dev/null
+  msg="RTK is off: $1 not found on PATH. Bash output is not being compressed. Commands run normally."
+  printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\n' "$msg" "$msg"
+  exit 0
+}
+command -v rtk &>/dev/null || warn_missing rtk
+command -v jq &>/dev/null || warn_missing jq
+
 CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || exit 0
 [ -z "$CMD" ] && exit 0
 

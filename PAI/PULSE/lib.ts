@@ -6,6 +6,8 @@
  */
 
 import { parse } from "smol-toml"
+import { exitLabels, ScriptExitError } from "./ExitLabels"
+export { describeFailure, ScriptExitError } from "./ExitLabels"
 import { claudeJobArgs, claudeJobEnv } from "./claude-job"
 export { claudeJobArgs, claudeJobEnv }
 import { join } from "path"
@@ -25,6 +27,8 @@ export interface Job {
   output: OutputTarget | OutputTarget[]
   enabled: boolean
   timeoutMs?: number
+  /** What a script's non-zero exit codes mean, e.g. { "4": "outage" }; shown in the morning digest. */
+  exitLabels?: Record<string, string>
 }
 
 export interface DaemonConfig {
@@ -35,6 +39,8 @@ export interface JobState {
   lastRun: number
   lastResult: "ok" | "error"
   consecutiveFailures: number
+  /** Last failure, as the digest shows it: an exit_labels entry and/or the exit code, e.g. "outage, exit 4". */
+  lastFailure?: string
 }
 
 export interface DaemonState {
@@ -65,6 +71,7 @@ export async function loadConfig(daemonDir: string): Promise<DaemonConfig> {
     output: (j.output ?? "log") as OutputTarget | OutputTarget[],
     enabled: (j.enabled as boolean) ?? true,
     timeoutMs: typeof j.timeout_ms === "number" ? j.timeout_ms : undefined,
+    exitLabels: exitLabels(j.exit_labels),
   }))
 
   return { jobs }
@@ -264,7 +271,7 @@ export async function spawnScript(command: string, timeoutMs = 60_000): Promise<
 
   if (exitCode !== 0) {
     const stderr = await new Response(proc.stderr).text()
-    throw new Error(`Script exited ${exitCode}: ${stderr.slice(0, 200)}`)
+    throw new ScriptExitError(exitCode, stderr)
   }
 
   return output.trim()

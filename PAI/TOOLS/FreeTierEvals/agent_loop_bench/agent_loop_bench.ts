@@ -18,15 +18,20 @@
  *   bun agent_loop_bench.ts --validate            # base must fail, reference must score 100%
  *   bun agent_loop_bench.ts --summary [--run <run_id>,...]
  *
+ * --concurrency N runs N agents at once against the one server (default 1) and tags each row, so
+ * shared-server scores never mix with single-agent ones. --origin http://host:port overrides the
+ * configured server. If the agent container needs a different address for it (Docker Desktop:
+ * http://host.docker.internal:port), pass that as --agent-origin.
+ *
  * --model is the llama-server alias (it's sent as the OpenAI model name); --port picks the server.
  */
 
-import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync, appendFileSync, rmSync } from "fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, appendFileSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import { spawnSync } from "child_process";
 import { localInferenceOrigin } from "../local_host";
-import { runAgent, runOffline } from "../../lib/agent-container";
+import { runAgent, runOffline, serverContext, MIN_AGENT_CTX } from "../../lib/agent-container";
 
 const ROOT = import.meta.dir;
 const TASKS_DIR = join(ROOT, "tasks");
@@ -54,8 +59,8 @@ function loadTasks(filter?: string): Task[] {
  * symlink the agent planted under tests/ out of the workspace.
  */
 async function grade(ws: string, task: Task): Promise<{ pass: number; ownSuitePass: boolean; out: string }> {
-  const overlay = join(tmpdir(), `alb-overlay-${process.pid}-${task.name}`);
-  rmSync(overlay, { recursive: true, force: true });
+  // Unique per call: two reps of one task can be graded at the same moment under --concurrency.
+  const overlay = mkdtempSync(join(tmpdir(), `alb-overlay-${task.name}-`));
   mkdirSync(join(overlay, "tests"), { recursive: true });
   cpSync(join(TASKS_DIR, task.name, "hidden", "hidden.test.ts"), join(overlay, "tests", "zz_hidden.test.ts"));
   spawnSync("chmod", ["-R", "a+rX", overlay]);
@@ -97,14 +102,16 @@ interface Row {
   score: number; hidden_pass: number; hidden_total: number; own_suite_pass: boolean;
   wall_s: number; exit: number | null; timed_out: boolean; infra_error: boolean; num_turns: number | null;
   tool_calls: number; input_tokens: number | null; output_tokens: number | null; result_excerpt: string;
+  n_ctx: number; // server context the run actually had (rows before 2026-12-21 lack it)
+  concurrency: number; // agents sharing the server (rows before 2026-12-22 lack it; all were 1)
 }
 
-async function runOne(task: Task, model: string, port: string, origin: string, runDir: string, rep: number, maxWall: string): Promise<Omit<Row, "run_id" | "ts" | "label">> {
+async function runOne(task: Task, model: string, port: string, origin: string, runDir: string, rep: number, maxWall: string, nCtx: number): Promise<Omit<Row, "run_id" | "ts" | "label" | "concurrency">> {
   const caseDir = join(runDir, `${task.name}-r${rep}`);
   const ws = join(caseDir, "ws");
   freshWorkspace(task, ws);
   const r = await runAgent({ ws, qcfg: join(caseDir, "qcfg"), name: `alb-${process.pid}-${task.name}-r${rep}`,
-    prompt: task.prompt, model, baseUrl: `${origin}/v1`, maxWall });
+    prompt: task.prompt, model, baseUrl: `${origin}/v1`, maxWall, nCtx });
   writeFileSync(join(caseDir, "transcript.json"), r.transcript);
   writeFileSync(join(caseDir, "stderr.txt"), r.stderr);
   const g = await grade(ws, task);
@@ -114,6 +121,7 @@ async function runOne(task: Task, model: string, port: string, origin: string, r
     score: g.pass / task.hidden_tests, hidden_pass: g.pass, hidden_total: task.hidden_tests, own_suite_pass: g.ownSuitePass,
     wall_s: r.wall_s, exit: r.status, infra_error: r.infra_error, timed_out: r.timedOut, num_turns: r.num_turns,
     tool_calls: r.tool_calls, input_tokens: r.input_tokens, output_tokens: r.output_tokens, result_excerpt: r.result_excerpt,
+    n_ctx: nCtx,
   };
 }
 
@@ -150,18 +158,32 @@ else {
   const reps = Number(arg("reps", "1"));
   const label = arg("label", model)!;
   const maxWall = arg("max-wall", "25m")!;
-  const origin = localInferenceOrigin(port);
+  const origin = arg("origin") ?? localInferenceOrigin(port);
+  const agentOrigin = arg("agent-origin") ?? origin;
+  const concurrency = Number(arg("concurrency", "1"));
+  if (!Number.isInteger(concurrency) || concurrency < 1) { console.error("--concurrency must be a positive integer"); process.exit(1); }
   const run_id = `${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z-${label}`;
   const runDir = join(RESULTS_DIR, run_id);
   mkdirSync(runDir, { recursive: true });
   const tasks = loadTasks(arg("tasks"));
-  console.log(`run ${run_id}: ${tasks.length} tasks × ${reps} reps, model ${model} on :${port}`);
-  for (let rep = 1; rep <= reps; rep++) {
-    for (const t of tasks) {
-      const row: Row = { run_id, ts: new Date().toISOString(), label, ...(await runOne(t, model, port, origin, runDir, rep, maxWall)) };
+  // Size Qwen Code to the server's real window, and refuse a window too small for agent work.
+  const nCtx = await serverContext(origin, model);
+  if (nCtx < MIN_AGENT_CTX && !flag("allow-small-ctx")) {
+    console.error(`server context is ${nCtx}, below ${MIN_AGENT_CTX}: replies would be cut off mid tool call. Raise -c, or pass --allow-small-ctx to measure it anyway.`);
+    process.exit(2);
+  }
+  console.log(`server n_ctx ${nCtx}`);
+  console.log(`run ${run_id}: ${tasks.length} tasks × ${reps} reps, model ${model} on ${origin}, ${concurrency} agent(s) at once`);
+  const jobs = Array.from({ length: reps }, (_, i) => tasks.map((t) => ({ t, rep: i + 1 }))).flat();
+  // N workers pull from one queue, so N agents stay busy until the queue is empty.
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      const { t, rep } = job;
+      const ts = new Date().toISOString();
+      const row: Row = { run_id, ts, label, ...(await runOne(t, model, port, agentOrigin, runDir, rep, maxWall, nCtx)), concurrency };
       appendFileSync(RESULTS_JSONL, JSON.stringify(row) + "\n");
       console.log(`  ${t.name.padEnd(22)} r${rep}  ${row.hidden_pass}/${row.hidden_total}  ${row.wall_s.toFixed(0)}s  turns ${row.num_turns}  tools ${row.tool_calls}${row.timed_out ? "  TIMEOUT" : ""}${row.infra_error ? "  INFRA" : ""}`);
     }
-  }
+  }));
   summary([run_id]);
 }

@@ -465,6 +465,7 @@ function synthesizeCandidate(candidate: HarvestCandidate, backend: string, model
         `${HOME}/.claude/PAI/TOOLS/Inference.ts`,
         "--backend", backend,
         ...(model ? ["--model", model] : []),
+        ...(backend === "antigravity" && model ? ["--agy-fallback"] : []),
         "--level", "standard",
         systemPrompt,
         userPrompt,
@@ -477,7 +478,11 @@ function synthesizeCandidate(candidate: HarvestCandidate, backend: string, model
       }
     );
 
+    const fellBack = result.stderr?.match(/\[AgyJail\] FALLBACK: .*/)?.[0];
+    if (fellBack) console.error(fellBack);
     if (result.status !== 0 || !result.stdout?.trim()) {
+      const why = result.error?.message ?? result.stderr?.trim().split("\n").pop() ?? "no output";
+      console.error(`KnowledgeHarvester: synthesis FAILED for "${candidate.title}", saving the raw source text instead: ${why.slice(0, 300)}`);
       return candidate.content;
     }
 

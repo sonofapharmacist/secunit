@@ -25,7 +25,7 @@
  * Truncated plans fail ungraded on both scales. Refused plans are graded on both (GP 2026-10-14).
  *
  * Local runs assume the model is already being served on your-inference-host under alias == key
- * (the swap is the caller's job — see reference_ubullm.md).
+ * (bench_lane.ts does the swap: it loads the model through the router and restores prod afterwards).
  *
  * Output: unified JSON + threat JSON under --out-dir, one row appended to
  * model_scoreboard.jsonl next to this file.

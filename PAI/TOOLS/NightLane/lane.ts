@@ -46,18 +46,16 @@ export function pickNext(tasks: Task[], taken: Set<string>, now: number, deadlin
 }
 
 /**
- * green: verify (and acceptance, when present) exit 0 and the patch adds no type errors (typesOk null =
- * the project can't be typechecked). A timed-out run that passes counts as green; outcomeLabel marks it.
+ * green: verify (and acceptance, when present) exit 0, the patch adds no type errors (typesOk null =
+ * the project can't be typechecked), and the agent finished. A run cut off at its time limit is never green,
+ * even if its partial patch passes: green marks the task done, and a half-finished patch (most dangerously a
+ * security fix) would then go to review looking complete. It counts as a timeout, so the retry resumes from
+ * that patch (retry.ts tells it to finish, not start over).
  */
 export function classify(r: { infra: boolean; timedOut: boolean; verifyOk: boolean; acceptanceOk: boolean | null; typesOk: boolean | null }): Outcome {
   if (r.infra) return "infra";
-  if (r.verifyOk && r.acceptanceOk !== false && r.typesOk !== false) return "green";
-  return r.timedOut ? "timeout" : "red";
-}
-
-/** "green*" = passed, but the agent was cut off before it finished: review that patch more closely. */
-export function outcomeLabel(t: { outcome: Outcome; timed_out: boolean }): string {
-  return t.outcome === "green" && t.timed_out ? "green*" : t.outcome;
+  if (r.timedOut) return "timeout";
+  return r.verifyOk && r.acceptanceOk !== false && r.typesOk !== false ? "green" : "red";
 }
 
 /**
@@ -124,10 +122,9 @@ export function digestLine(r: LaneReport | null): { line: string; notable: boole
     return { line: `🌙 **Night lane:** skipped (${r.skipped}).${pn}`, notable: false };
   }
   const green = r.tasks.filter((t) => t.outcome === "green").length;
-  const cut = r.tasks.filter((t) => outcomeLabel(t) === "green*").length;
   const restoreBad = r.restore && !r.restore.ok;
   const head = r.tasks.length
-    ? `${r.tasks.length} task${r.tasks.length === 1 ? "" : "s"}, ${green} green${cut ? ` (${cut} cut off at the time limit, review closely)` : ""}`
+    ? `${r.tasks.length} task${r.tasks.length === 1 ? "" : "s"}, ${green} green`
     : "ran, no tasks fit the window";
   const restore = restoreBad ? ` ⚠ **prod restore failed:** ${r.restore!.detail}` : "";
   const fb = r.tasks.filter((t) => t.fallback).length;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { finalText, noAnswerReason, parseTranscript, researchEvidence, systemErrors, toolAttempts } from "../AgyJail";
+import { GEMINI_FALLBACK_MODEL, isModelUnavailable, runJailedWithFallback, type JailResult, finalText, noAnswerReason, parseTranscript, researchEvidence, systemErrors, toolAttempts } from "../AgyJail";
 import { mkdtempSync, mkdirSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -109,3 +109,53 @@ describe("AgyJail research evidence", () => {
   });
 });
 
+describe("Gemini fallback", () => {
+  const H = "gemini-4-hydrogen-medium";
+  const res = (model: string, over: Partial<JailResult>): JailResult =>
+    ({ ok: false, violation: false, text: "", model, session: null, tool_calls: [], steps: 0, in_tokens: 0, out_tokens: 0, duration_ms: 1, ...over });
+  const fake = (first: Partial<JailResult>, second: Partial<JailResult> = { ok: true, text: "hi" }) => {
+    const calls: string[] = [];
+    const run = async (_p: string, o: { model?: string } = {}) => { calls.push(o.model!); return res(o.model!, calls.length === 1 ? first : second); };
+    return { calls, run };
+  };
+
+  test("falls back once on quota, overload and removed models, and names the model that answered", async () => {
+    for (const error of [
+      "agy: Individual quota reached. Resets in 10h1m.",
+      "agy: API error (attempt 1): RESOURCE_EXHAUSTED (code 429): Individual quota reached.",
+      "agy: This model is overloaded. Please try again later",
+      'agy: invalid model selection (--model "gemini-3.8-flash-medium" --effort ""): model is not recognized',
+    ]) {
+      const f = fake({ error });
+      const r = await runJailedWithFallback("p", { model: H }, f.run);
+      expect(f.calls).toEqual([H, GEMINI_FALLBACK_MODEL]);
+      expect(r.ok).toBe(true);
+      expect(r.model).toBe(GEMINI_FALLBACK_MODEL);
+    }
+  });
+
+  test("never retries a success, violation, timeout or bad answer", async () => {
+    for (const first of [
+      { ok: true, text: "429 quota" }, { violation: true, error: "agy: quota" }, { error: "timeout" },
+      { error: "unparseable agy output; exit=1 stdout=429" }, { error: "agy answer contains a transcript truncation marker" },
+    ]) {
+      const f = fake(first);
+      await runJailedWithFallback("p", { model: H }, f.run);
+      expect(f.calls).toEqual([H]);
+    }
+  });
+
+  test("both unavailable: reports both errors; the fallback model itself is not retried", async () => {
+    const f = fake({ error: "agy: quota A" }, { error: "agy: quota B" });
+    const r = await runJailedWithFallback("p", { model: H }, f.run);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain("quota A");
+    expect(r.error).toContain("quota B");
+    const g = fake({ error: "agy: quota" });
+    await runJailedWithFallback("p", { model: GEMINI_FALLBACK_MODEL }, g.run);
+    expect(g.calls).toEqual([GEMINI_FALLBACK_MODEL]);
+    expect(isModelUnavailable(res(H, { error: "timeout" }))).toBe(false);
+  });
+
+  test("fallback is a Gemini model", () => expect(GEMINI_FALLBACK_MODEL).toStartWith("gemini-"));
+});

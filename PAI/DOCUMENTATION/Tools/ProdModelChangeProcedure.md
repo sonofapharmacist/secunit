@@ -83,7 +83,7 @@ Prod is `llama-server.service` (:11434); fast tier is `llama-server-fast.service
 so a swap needs no root and no `daemon-reload`:
 
 - Flags: `~/llama-units/prod.env` / `fast.env` (`LLAMA_ARGS=...`) — edit the `-m` path and flags there.
-- Binary: `~/llama-units/llama-server` is a symlink (to `/usr/local/bin/llama-server`); repoint it for a new build.
+- Binary: `~/llama-units/llama-server` is a symlink; repoint it for a new build. Since 2026-12-19 it points to `~/llama.cpp-v1.2.0/build/bin/llama-server` (7b923e6), which loads its `.so` files from that directory, so don't move or clean it. Rollback target: `/usr/local/bin/llama-server` (b9acf13). Never use v1.0.0-v1.1.1 (slow prompt processing on V100s). The night lane's Qwen3.8 (`TOOLS/NightLane/your-inference-host/q38-serve.sh`) uses the same symlink, so check it on any new build too.
 - Apply: `sudo -n systemctl restart llama-server` (or `llama-server-fast`, or both) — on the NOPASSWD allow-list.
 
 Do not edit `/etc/systemd/system/llama-server*.service`; that needs GP's password and is
@@ -105,6 +105,32 @@ bun PAI/TOOLS/RoutingDriftCheck.ts --quiet          # must exit 0
 bun PAI/TOOLS/BenchmarkLocalModels.ts \
     --host localhost:11434 --models <alias>   # drift within 20%
 ```
+
+## Before judging a candidate: test it the way it will run
+
+A verdict is only as good as the configuration it was measured under. On 2026-12-19 Qwen4
+was rejected partly on agent-loop stalls that turned out to be our client, not the model:
+Qwen Code capped every reply at 32,768 tokens and assumed a 262K window while the server
+had 65K. An xhigh model thought for ~26K tokens, was cut off mid tool call, and resent the
+same request until the wall clock ran out (ISA `20261218-151138`, rerun 2026-12-21).
+
+For any candidate, before a swap or a "no swap" verdict:
+
+1. **Read the model's own recommended settings** (model card, the quant publisher's notes,
+   Kaitchup-style evals): sampler, reasoning effort, preserve-thinking, context, MTP. Write
+   down which ones the bench used and which it didn't.
+2. **Size the context to the work.** Single-shot benches (unified, threat) are fine at 32K.
+   Agent loops need at least 64K and, for thinking models at high effort, 128K: Qwen Code
+   counts ~30K of its own prompt and tools against the window. `agent_loop_bench.ts` and the
+   night lane now read the server's real `n_ctx` from `/props` and size Qwen Code to it;
+   the bench refuses below 64K unless `--allow-small-ctx`.
+3. **Match the arm you'd deploy.** If prod would run a reasoning budget (night lane: 4096),
+   bench that arm too, not only unlimited thinking.
+4. **Compare like with like.** Prod's own server runs `-c 32768`, so prod agent-loop
+   baselines are squeezed the same way. Say so next to any comparison.
+5. **Before calling a failure "the model", open one failed run.** Qwen Code's chat log
+   (`qcfg/projects/-work/chats/*.jsonl`, `qwen-code.api_response` events) shows output
+   tokens per request. Identical counts at a round number mean a cap, not a model.
 
 ## Why params matter
 

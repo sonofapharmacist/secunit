@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:813ac0f1-873e-4a23-b9b5-0c292f257b22",
+  "serialNumber": "urn:uuid:5d2efb8d-9187-4be3-88d6-685db0c64d4a",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-14T01:42:41Z",
+    "timestamp": "2026-12-23T03:39:01Z",
     "tools": {
       "components": [
         {
@@ -36,7 +36,7 @@
       "bom-ref": "pkg:npm/@pai/tools",
       "properties": [],
       "type": "application",
-      "version": "0.12.1"
+      "version": "0.12.2"
     },
     "properties": [
       {
@@ -938,7 +938,7 @@
       "author": "Andrey Sitnik <andrey@sitnik.es>",
       "group": "",
       "name": "postcss",
-      "version": "8.5.18",
+      "version": "8.5.23",
       "description": "Tool for transforming styles with JS plugins",
       "licenses": [
         {
@@ -970,7 +970,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/postcss@8.5.18",
+      "purl": "pkg:npm/postcss@8.5.23",
       "externalReferences": [
         {
           "type": "website",
@@ -978,7 +978,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/postcss@8.5.18",
+      "bom-ref": "pkg:npm/postcss@8.5.23",
       "properties": [
         {
           "name": "SrcFile",
@@ -8110,7 +8110,7 @@
       "author": "Evan You",
       "group": "",
       "name": "vite",
-      "version": "6.4.4",
+      "version": "6.4.6",
       "description": "Native-ESM powered web dev build tool",
       "licenses": [
         {
@@ -8142,7 +8142,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/vite@6.4.4",
+      "purl": "pkg:npm/vite@6.4.6",
       "externalReferences": [
         {
           "type": "website",
@@ -8154,7 +8154,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/vite@6.4.4",
+      "bom-ref": "pkg:npm/vite@6.4.6",
       "properties": [
         {
           "name": "SrcFile",
@@ -13811,7 +13811,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "entities",
-      "version": "8.0.0",
+      "version": "9.0.0",
       "description": "Encode & decode XML and HTML entities with ease & speed",
       "licenses": [
         {
@@ -13843,7 +13843,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/entities@8.0.0",
+      "purl": "pkg:npm/entities@9.0.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -13851,7 +13851,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/entities@8.0.0",
+      "bom-ref": "pkg:npm/entities@9.0.0",
       "properties": [
         {
           "name": "SrcFile",
@@ -18551,7 +18551,7 @@
       "author": "Ivan Nikulin <ifaaan@gmail.com> (https://github.com/inikulin)",
       "group": "",
       "name": "parse5",
-      "version": "8.0.1",
+      "version": "8.1.1",
       "description": "HTML parser and serializer.",
       "licenses": [
         {
@@ -18583,7 +18583,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/parse5@8.0.1",
+      "purl": "pkg:npm/parse5@8.1.1",
       "externalReferences": [
         {
           "type": "website",
@@ -18595,7 +18595,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/parse5@8.0.1",
+      "bom-ref": "pkg:npm/parse5@8.1.1",
       "properties": [
         {
           "name": "SrcFile",

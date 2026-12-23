@@ -10,19 +10,19 @@
 #   1. System user `whetstone` (no login, no home, own group).
 #   2. Copies the app (src/, package.json, vendor/curl-impersonate) and bun to /opt/whetstone,
 #      owned by root, so uid whetstone can run it but not change it. Re-run after updating the repo.
-#   3. /usr/local/lib/whetstone/run: clears the environment and runs `bun /opt/whetstone/src/cli.ts`
+#   3. /run/whetstone-rt/whetstone (tmpfiles.d, mode 2750, group = your group): where `--out` writes,
+#      readable by you, swept by Whetstone after 24 h, gone at reboot.
+#   4. nftables table `inet whetstone_egress` (own table; never `flush ruleset`): from uid whetstone,
+#      only DNS to this host's resolvers and TCP 80/443 to public addresses leave. Loopback, RFC1918,
+#      CGNAT/Tailscale, link-local, multicast, documentation and reserved ranges are rejected, and so is
+#      every IPv6 destination outside 2000::/3 (which excludes NAT64 64:ff9b::/96). Loaded at boot by
+#      whetstone-egress.service and verified loaded before the wrapper/sudoers are installed.
+#   5. /usr/local/lib/whetstone/run: clears the environment and runs `bun /opt/whetstone/src/cli.ts`
 #      inside /usr/local/lib/whetstone/sandbox (bubblewrap: no /run, /home or /var, so no Unix sockets;
 #      its own PID namespace; read-only system). It is the ONLY thing the invoking user may run as
 #      whetstone. nftables governs IP; the sandbox closes what nftables can't see (SDR F1, 2026-12-04).
 #      /opt/whetstone/VERSION records the commit and a hash of src/ (SDR F4).
-#   4. /etc/sudoers.d/whetstone: you may run that wrapper as whetstone without a password (visudo-checked).
-#   5. /run/whetstone-rt/whetstone (tmpfiles.d, mode 2750, group = your group): where `--out` writes,
-#      readable by you, swept by Whetstone after 24 h, gone at reboot.
-#   6. nftables table `inet whetstone_egress` (own table; never `flush ruleset`): from uid whetstone,
-#      only DNS to this host's resolvers and TCP 80/443 to public addresses leave. Loopback, RFC1918,
-#      CGNAT/Tailscale, link-local, multicast, documentation and reserved ranges are rejected, and so is
-#      every IPv6 destination outside 2000::/3 (which excludes NAT64 64:ff9b::/96). Loaded at boot by
-#      whetstone-egress.service.
+#   6. /etc/sudoers.d/whetstone: you may run that wrapper as whetstone without a password (visudo-checked).
 #   7. Runs scripts/jail-probe.sh to prove it.
 set -euo pipefail
 
@@ -82,34 +82,17 @@ printf 'commit=%s\nsrc_sha256=%s\ninstalled=%s\n' "$COMMIT" "$SRC_HASH" "$(date 
 chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"
 rm -rf "$APP"; mv "$APP.new" "$APP"
 
-# 3. wrapper: empty environment except what the app needs
-install -d -o root -g root -m 0755 /usr/local/lib/whetstone
-install -o root -g root -m 0755 "$REPO/scripts/sandbox.sh" "$SANDBOX"
-cat > "$WRAPPER" <<EOF
-#!/bin/sh
-# Runs Whetstone as uid whetstone with a clean environment, inside the sandbox.
-# Installed by whetstone/scripts/install-jail.sh.
-cd /
-exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_RUNTIME_DIR=/run/whetstone-rt \\
-  BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 DO_NOT_TRACK=1 \\
-  $SANDBOX $APP/bin/bun --no-install $APP/src/cli.ts "\$@"
-EOF
-chown root:root "$WRAPPER"; chmod 0755 "$WRAPPER"
+# Clean up staging files on exit so failed runs leave no half-installed artifacts.
+trap 'rm -f "$NFT_FILE.new" "$WRAPPER.new" "${TMP_SUDO:-}"' EXIT
 
-# 4. sudoers (validated before install). Arguments pass through; the CLI rejects every unknown option.
-TMP_SUDO=$(mktemp)
-echo "$OWNER ALL=(whetstone) NOPASSWD: $WRAPPER" > "$TMP_SUDO"
-visudo -cf "$TMP_SUDO" >/dev/null
-install -o root -g root -m 0440 "$TMP_SUDO" "$SUDOERS"; rm -f "$TMP_SUDO"
-
-# 5. --out directory on tmpfs, setgid so files land in your group
+# 3. --out directory on tmpfs, setgid so files land in your group
 cat > "$TMPFILES" <<EOF
 d /run/whetstone-rt 0755 root root -
 d $OUT_DIR 2750 whetstone $OWNER_GROUP -
 EOF
 systemd-tmpfiles --create "$TMPFILES"
 
-# 6. nftables egress table + boot unit
+# 4. nftables egress table + boot unit (must be verified loaded before wrapper/sudoers exist)
 install -d -m 0755 /etc/nftables.d
 DNS4=$(awk '$1 == "nameserver" && $2 ~ /^[0-9.]+$/ { print $2 }' /etc/resolv.conf | sort -u | paste -sd, -)
 [[ -n $DNS4 ]] || echo "warning: no IPv4 nameserver in /etc/resolv.conf; whetstone will have no DNS" >&2
@@ -133,9 +116,10 @@ PRIVATE4="0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172
   echo "    meta skuid \"whetstone\" meta l4proto != tcp counter reject"
   echo "  }"
   echo "}"
-} > "$NFT_FILE"
-chmod 0644 "$NFT_FILE"
-nft -c -f "$NFT_FILE"
+} > "$NFT_FILE.new"
+chmod 0644 "$NFT_FILE.new"
+nft -c -f "$NFT_FILE.new"
+mv "$NFT_FILE.new" "$NFT_FILE"
 cat > "$UNIT" <<EOF
 [Unit]
 Description=Egress lockdown for Whetstone (uid whetstone)
@@ -156,6 +140,28 @@ EOF
 systemctl daemon-reload
 systemctl enable --now whetstone-egress.service
 systemctl restart whetstone-egress.service
+
+systemctl is-active --quiet whetstone-egress.service || { echo "FAILED: whetstone-egress.service is not active" >&2; exit 1; }
+nft list table inet whetstone_egress >/dev/null || { echo "FAILED: nftables table inet whetstone_egress is not loaded" >&2; exit 1; }
+
+# 5. wrapper + 6. sudoers (only installed after egress filter is verified active and loaded)
+TMP_SUDO=$(mktemp)
+echo "$OWNER ALL=(whetstone) NOPASSWD: $WRAPPER" > "$TMP_SUDO"
+visudo -cf "$TMP_SUDO" >/dev/null
+install -d -o root -g root -m 0755 /usr/local/lib/whetstone
+install -o root -g root -m 0755 "$REPO/scripts/sandbox.sh" "$SANDBOX"
+cat > "$WRAPPER.new" <<EOF
+#!/bin/sh
+# Runs Whetstone as uid whetstone with a clean environment, inside the sandbox.
+# Installed by whetstone/scripts/install-jail.sh.
+cd /
+exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_RUNTIME_DIR=/run/whetstone-rt \\
+  BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 DO_NOT_TRACK=1 \\
+  $SANDBOX $APP/bin/bun --no-install $APP/src/cli.ts "\$@"
+EOF
+chown root:root "$WRAPPER.new"; chmod 0755 "$WRAPPER.new"
+mv "$WRAPPER.new" "$WRAPPER"
+install -o root -g root -m 0440 "$TMP_SUDO" "$SUDOERS"; rm -f "$TMP_SUDO"
 
 echo
 echo "Installed. Checks:"

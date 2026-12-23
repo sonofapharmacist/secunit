@@ -14,6 +14,7 @@
  * absolute path, and starts the child in `/` with a fixed PATH.
  *
  *   bun --no-env-file --config=/dev/null PAI/TOOLS/Whetstone.ts fetch <url> [--max-chars N] [--out NAME]
+ *   bun --no-env-file --config=/dev/null PAI/TOOLS/Whetstone.ts jail-status
  *   (also on PATH as `whetstone`)
  *
  * Jail: once `sudo bash <repo>/scripts/install-jail.sh` has run, every call runs as uid `whetstone`
@@ -30,13 +31,19 @@
  * verdict, exit code, duration, jailed. No content, no path, no query string.
  *
  * Exit codes are the fetcher's (0 page · 2 usage · 3 refused by policy · 4 fetch failed), plus 5 when
- * the jail is installed but can't be used: sudo fails, or user `whetstone` exists but the wrapper is gone,
- * and 6 when Whetstone isn't installed at all (no jail and no fetcher in either location). It's optional:
+ * the jail is installed but can't be used: sudo fails, user `whetstone` exists but the wrapper is gone,
+ * or the jail is stale (below), and 6 when Whetstone isn't installed at all (no jail and no fetcher in either location). It's optional:
  * the public install offers it on Linux x86_64 only. Callers treat 6 like 4: use the next route.
  *
  * Stale jail: the jail runs a root-owned snapshot in /opt/whetstone. Its VERSION file records a hash of
  * src/, and the installed bwrap sandbox is compared byte for byte with scripts/sandbox.sh; when either
- * differs (or VERSION is missing), a warning naming the part goes to stderr and the log line says `jail_stale`.
+ * differs (or VERSION is missing), the launcher refuses to fetch (exit 5, fail closed since 2026-12-14): the
+ * stale copy can be missing security fixes, as on 2026-12-14, when a sync brought a link-spoof escape fix
+ * the jail didn't have yet. The log line says `jail_stale`. Fix: re-run install-jail.sh. There is no override flag;
+ * an agent could pass one as easily as it reads this.
+ *
+ * `jail-status` reports the same check without fetching anything, for the ~/.claude sync step: exit 0 when
+ * there's nothing to do (jail current, or no jail installed), 5 when the jail is stale or broken.
  */
 import { createHash } from "crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "fs";
@@ -80,12 +87,6 @@ export function srcHash(srcDir: string): string {
 }
 
 /**
- * True when the jail's recorded src hash differs from the repo's. Called only when the jail is installed,
- * so a missing or hashless VERSION means an install from before the VERSION stamp (and the SDR fixes that
- * came with it): stale. Found 2026-12-08: the Dec 4 06:52 jail had no VERSION, read as "not stale", and
- * ran pre-SDR code (no bwrap sandbox) for four days. A missing repo is unknown, not stale.
- */
-/**
  * True when the installed bwrap sandbox differs from the repo's scripts/sandbox.sh. The VERSION hash
  * covers src/ only, so a sandbox fix (2026-12-08: --remount-ro /) went undetected until reinstall.
  * Compares the installed file itself, so a hand edit to it shows too. Either file unreadable → unknown.
@@ -98,6 +99,12 @@ export function sandboxStale(installed: string, repoSandbox: string): boolean {
   }
 }
 
+/**
+ * True when the jail's recorded src hash differs from the repo's. Called only when the jail is installed,
+ * so a missing or hashless VERSION means an install from before the VERSION stamp (and the SDR fixes that
+ * came with it): stale. Found 2026-12-08: the Dec 4 06:52 jail had no VERSION, read as "not stale", and
+ * ran pre-SDR code (no bwrap sandbox) for four days. A missing repo is unknown, not stale.
+ */
 export function jailStale(versionFile: string, repoSrc: string): boolean {
   let recorded: string | undefined;
   try {
@@ -111,6 +118,29 @@ export function jailStale(versionFile: string, repoSrc: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Which parts of the installed jail are older than the repo: "src/", "scripts/sandbox.sh", both, or none. */
+export function staleParts(versionFile: string, repoSrc: string, installedSandbox: string, repoSandbox: string): string[] {
+  return [jailStale(versionFile, repoSrc) ? "src/" : "", sandboxStale(installedSandbox, repoSandbox) ? "scripts/sandbox.sh" : ""].filter(Boolean);
+}
+
+export const JAIL_UNUSABLE = 5;
+
+/** The verdict both `fetch` and `jail-status` act on: exit 0 means proceed (fetch) or nothing to do (status). */
+export function jailVerdict(state: "jailed" | "broken" | "none", stale: string[], repo = REPO): { exit: number; message: string } {
+  const fix = `sudo bash ${repo}/scripts/install-jail.sh`;
+  if (state === "broken") return { exit: JAIL_UNUSABLE, message: `whetstone: user whetstone exists but ${WRAPPER} is missing; refusing to run unjailed. Re-run: ${fix}` };
+  if (state === "none") return { exit: 0, message: `whetstone: no jail installed (calls run as you; to add the kernel egress layer: ${fix})` };
+  if (stale.length > 0) return { exit: JAIL_UNUSABLE, message: `whetstone: the jail runs an older copy of ${stale.join(" and ")} than ${repo}; refusing to fetch with it. Re-run: ${fix}` };
+  return { exit: 0, message: "whetstone: jail current" };
+}
+
+/** `jail-status` output: the verdict, plus what VERSION says was installed. */
+export function jailStatusReport(verdict: { message: string }, versionText: string | null): string {
+  const field = (k: string) => versionText?.match(new RegExp(`^${k}=(.*)$`, "m"))?.[1];
+  const installed = versionText === null ? "" : `\ninstalled: commit ${field("commit") ?? "?"} at ${field("installed") ?? "?"}`;
+  return `${verdict.message}${installed}`;
 }
 
 export interface LogLine {
@@ -228,9 +258,21 @@ async function main(): Promise<number> {
     return 2;
   }
   const state = jailState(existsSync(WRAPPER), readFileSync("/etc/passwd", "utf8"));
-  if (state === "broken") {
-    console.error(`whetstone: user whetstone exists but ${WRAPPER} is missing; refusing to run unjailed. Re-run: sudo bash ${REPO}/scripts/install-jail.sh`);
-    return 5;
+  const stale = state === "jailed" ? staleParts(JAIL_VERSION, join(REPO, "src"), JAIL_SANDBOX, join(REPO, "scripts", "sandbox.sh")) : [];
+  const verdict = jailVerdict(state, stale);
+  if (argv[0] === "jail-status") {
+    let versionText: string | null = null;
+    try {
+      versionText = readFileSync(JAIL_VERSION, "utf8");
+    } catch {}
+    console.log(jailStatusReport(verdict, state === "none" ? null : versionText));
+    return verdict.exit;
+  }
+  if (verdict.exit !== 0) {
+    // Broken or stale jail: fail closed. Nothing runs, unjailed or otherwise.
+    console.error(verdict.message);
+    if (stale.length > 0) writeLog({ ...logLine(argv, "", verdict.exit, 0, true), jail_stale: true });
+    return verdict.exit;
   }
   const jailed = state === "jailed";
   if (notInstalled(jailed, existsSync(join(REPO, "src", "cli.ts")))) {
@@ -239,13 +281,6 @@ async function main(): Promise<number> {
   }
   if (!jailed) {
     console.error(`whetstone: running as you, unjailed (kernel egress layer not installed: sudo bash ${REPO}/scripts/install-jail.sh)`);
-  }
-  const staleParts = jailed
-    ? [jailStale(JAIL_VERSION, join(REPO, "src")) ? "src/" : "", sandboxStale(JAIL_SANDBOX, join(REPO, "scripts", "sandbox.sh")) ? "scripts/sandbox.sh" : ""].filter(Boolean)
-    : [];
-  const stale = staleParts.length > 0;
-  if (stale) {
-    console.error(`whetstone: the jail runs an older copy of ${staleParts.join(" and ")} than ${REPO}; re-run sudo bash ${REPO}/scripts/install-jail.sh`);
   }
   const token = isGithub(argv) && !argv.includes("--github-token-stdin") ? getSecret("GITHUB_TOKEN", "api/github") : null;
   const plan = spawnPlan(argv, jailed, token, process.env);
@@ -265,15 +300,17 @@ async function main(): Promise<number> {
     if (stdout) process.stdout.write(stdout.endsWith("\n") ? stdout : `${stdout}\n`);
     if (stderr) process.stderr.write(stderr);
   }
+  writeLog(logLine(argv, stdout, exit, performance.now() - started, jailed));
+  return exit;
+}
+
+function writeLog(line: LogLine): void {
   try {
     mkdirSync(dirname(LOG), { recursive: true });
-    const line = logLine(argv, stdout, exit, performance.now() - started, jailed);
-    if (stale) line.jail_stale = true;
     appendFileSync(LOG, `${JSON.stringify(line)}\n`);
   } catch {
     // Logging is observability, not a gate: a full disk shouldn't hide the page.
   }
-  return exit;
 }
 
 if (import.meta.main) process.exit(await main());

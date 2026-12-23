@@ -22,6 +22,7 @@
  * Usage:
  *   bun PAI/TOOLS/ReleaseLeakTest.ts                      # full check
  *   bun PAI/TOOLS/ReleaseLeakTest.ts --mutate-keep-memory # self-test: disable MEMORY strip; must FAIL ISC-2
+ *   bun PAI/TOOLS/ReleaseLeakTest.ts --mutate-keep-automode # self-test: ship the live autoMode; must FAIL ISC-10
  *   bun PAI/TOOLS/ReleaseLeakTest.ts --keep               # keep fixture + stage for inspection
  *
  * Exit: 0 all checks pass · 1 a check failed · 2 inconclusive (release.ts died before its gates)
@@ -34,9 +35,11 @@ import {
 } from 'fs'
 import { homedir } from 'os'
 import { dirname, join } from 'path'
+import { autoModeProblems } from './lib/auto-mode-policy'
 
 const argv = process.argv.slice(2)
 const MUTATE = argv.includes('--mutate-keep-memory')
+const MUTATE_AUTOMODE = argv.includes('--mutate-keep-automode')
 const KEEP = argv.includes('--keep')
 // --notify: POST a summary to Pulse /notify when the run fails or is inconclusive.
 // Pulse only logs a failed script job (and circuit-breaks it after 3), so a scheduled
@@ -138,12 +141,11 @@ async function plant(): Promise<{ stripPlants: Plant[]; identRel: string; secret
   return { stripPlants, identRel, secretRel, unlistedSkill }
 }
 
-function mutateReleaseKeepMemory() {
+function mutateRelease(target: string, label: string) {
   const rel = 'PAI/TOOLS/release.ts'
   const src = readFileSync(join(FIX_CLAUDE, rel), 'utf-8')
-  const target = "rm(join(pai, 'MEMORY'))"
   if (!src.includes(target)) throw new Error(`mutation target not found in release.ts: ${target}`)
-  writeFresh(rel, src.replace(target, '/* LEAKTEST MUTATION: MEMORY strip disabled */ void 0'))
+  writeFresh(rel, src.replace(target, `/* LEAKTEST MUTATION: ${label} disabled */ void 0`))
   log(`  mutation applied to fixture copy of ${rel} (real file untouched)`)
 }
 
@@ -201,13 +203,14 @@ function cleanup() {
 }
 
 async function main(): Promise<number> {
-  log(`════ ReleaseLeakTest ${RUN_ID}${MUTATE ? ' (MUTATION: MEMORY strip disabled)' : ''} ════`)
+  log(`════ ReleaseLeakTest ${RUN_ID}${MUTATE ? ' (MUTATION: MEMORY strip disabled)' : ''}${MUTATE_AUTOMODE ? ' (MUTATION: autoMode replacement disabled)' : ''} ════`)
   log(`  work dir: ${WORK}`)
   const startMs = Date.now()
   buildFixture()
   const { stripPlants, identRel, secretRel, unlistedSkill } = await plant()
   log(`  planted ${stripPlants.length} private-zone canaries + 3 gate plants`)
-  if (MUTATE) mutateReleaseKeepMemory()
+  if (MUTATE) mutateRelease("rm(join(pai, 'MEMORY'))", 'MEMORY strip')
+  if (MUTATE_AUTOMODE) mutateRelease('raw.autoMode = SHIPPED_AUTO_MODE', 'autoMode replacement')
 
   log('  running release.ts --scan-only against the fixture (this takes a few minutes)…')
   const run = runRelease()
@@ -249,6 +252,14 @@ async function main(): Promise<number> {
     .map((m) => `${m[2]} [${m[1]}]`).filter((s) => !s.startsWith(identRel))
   const otherZone = [...run.out.matchAll(/^\s{4}(\S+) — (?:⚠ LIKELY PRIVATE|⚠ COULD NOT CLASSIFY|looks public)/gm)]
     .map((m) => m[1]).filter((d) => d !== unlistedSkill)
+
+  // The fixture carries the real tree's autoMode (private hosts); the stage must carry the shipped one.
+  const autoMode = ['settings.json', 'PAI/settings.json'].flatMap((rel) => {
+    try { return autoModeProblems(JSON.parse(readFileSync(join(stage, rel), 'utf-8'))).map((p) => `${rel}: ${p}`) }
+    catch (e) { return [`${rel}: ${e}`] }
+  })
+  const autoModeOk = autoMode.length === 0 && run.out.includes('Auto mode gate: clean')
+  record('ISC-10', autoModeOk, autoModeOk ? 'staged autoMode is the shipped defaults-only block' : `staged autoMode is wrong (gate ${run.out.includes('Auto mode gate: FAIL') ? 'blocked it' : 'MISSED it'}): ${autoMode.slice(0, 3).join('; ')}`)
 
   // 3. Isolation
   const writes = sharedInodeWrites(startMs)

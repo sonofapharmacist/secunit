@@ -72,3 +72,12 @@ describe("nested tables keep working", () => {
     expect(out).toContain(`| o2`);
   });
 });
+
+describe("Object.prototype tag names do not crash rendering", () => {
+  test("constructor tag renders its text", async () => {
+    expect(await md(`<div><constructor>hi</constructor></div>`)).toBe("hi");
+  });
+  test("other prototype property names do not throw", async () => {
+    expect(await md(`<div><toString>a</toString><hasOwnProperty>b</hasOwnProperty><valueOf>c</valueOf></div>`)).toBe("abc");
+  });
+});

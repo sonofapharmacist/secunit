@@ -96,12 +96,30 @@ export function missingRuns(toml: string, seen: Set<string>, everRan: Set<string
 }
 
 export interface AlertRow { ts: string; title: string; message: string; severity: string; source?: string; governor?: string; id?: string }
+/**
+ * A Cleartext Courier release ping: good news, not a problem. Each release logs twice (held overnight, then
+ * released), so these collapse into one shown line keyed by commit. Matched on the message shape, not the
+ * source alone, so a failing release job still surfaces as an action item.
+ */
+export const COURIER_RELEASE_RE = /^Cleartext Courier released "(.+?)" \(([0-9a-f]{7,40}),/
+export function courierReleases(alerts: AlertRow[]): Map<string, string> {
+  const bySha = new Map<string, string>()
+  for (const a of alerts) {
+    const m = a.source === "courier-release" ? a.message.match(COURIER_RELEASE_RE) : null
+    if (m) bySha.set(m[2], m[1])
+  }
+  return bySha
+}
+
 export function alertFacts(alerts: AlertRow[]): Array<Omit<Fact, "id">> {
   const out: Array<Omit<Fact, "id">> = []
   const by: Record<string, number> = {}
   for (const a of alerts) by[a.severity] = (by[a.severity] ?? 0) + 1
   out.push({ source: "alerts", severity: "fyi", text: `${alerts.length} alerts: ${Object.entries(by).map(([k, v]) => `${k}=${v}`).join(", ") || "none"}` })
-  for (const a of alerts.filter((a) => a.severity === "P0" || a.severity === "P1").slice(0, 10)) {
+  const releases = courierReleases(alerts)
+  if (releases.size) out.push({ source: "alerts", severity: "fyi", shown: true, text: `📰 Cleartext Courier released ${[...releases].map(([sha, t]) => `"${t}" (${sha})`).join("; ")}` })
+  const isRelease = (a: AlertRow) => a.source === "courier-release" && COURIER_RELEASE_RE.test(a.message)
+  for (const a of alerts.filter((a) => (a.severity === "P0" || a.severity === "P1") && !isRelease(a)).slice(0, 10)) {
     // Drill status comes only from the alert id, which the sender builds from a session id or a job
     // name (`canary-<session>`, `breaker-<job>`). Title and message carry free text such as tripped
     // input, so a real P0 that merely mentions "probe-" must not be downgraded.

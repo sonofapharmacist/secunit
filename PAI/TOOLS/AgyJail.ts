@@ -237,6 +237,32 @@ export async function runJailed(prompt: string, opts: { model?: string; timeoutS
   }
 }
 
+// ── Model fallback ────────────────────────────────────────────────────────────
+// Gemini only (GP 2026-12-20): never agy's Claude/GPT models. Neon medium is 122/130 on the workload
+// bench vs Hydrogen's 124; Carbon stays out (threat alternate, quota-heavy). Helium (threat primary
+// since 2026-12-20, workload 113/120 vs Hydrogen 114/120) isn't the fallback either; changing that is a separate call.
+// `agy usage` shows ONE allowance for all Gemini models, so this covers a removed, overloaded or
+// individually limited model, not a spent allowance. Opt-in: benches must never use it, or they
+// would score the wrong model.
+export const GEMINI_FALLBACK_MODEL = "gemini-4-neon-medium";
+const MODEL_UNAVAILABLE = /quota|RESOURCE_EXHAUSTED|rate.?limit|overloaded|UNAVAILABLE|invalid model|\bcode:? (429|503)\b|\b(429|503)\b/i;
+
+/** True only when the model never got to answer. Violations, timeouts and empty or bad answers are not retried elsewhere. */
+export const isModelUnavailable = (r: Pick<JailResult, "ok" | "violation" | "error">): boolean =>
+  !r.ok && !r.violation && !!r.error && /^agy: /.test(r.error) && MODEL_UNAVAILABLE.test(r.error);
+
+/** runJailed, then one retry on GEMINI_FALLBACK_MODEL if the first model is unavailable. `result.model` names the model that answered. */
+export async function runJailedWithFallback(
+  prompt: string, opts: { model: string; timeoutSec?: number }, run: typeof runJailed = runJailed,
+): Promise<JailResult> {
+  const first = await run(prompt, opts);
+  if (opts.model === GEMINI_FALLBACK_MODEL || !isModelUnavailable(first)) return first;
+  const why = first.error!.split("\n")[0].slice(0, 160);
+  console.error(`[AgyJail] FALLBACK: ${opts.model} unavailable (${why}); trying ${GEMINI_FALLBACK_MODEL}`);
+  const second = await run(prompt, { ...opts, model: GEMINI_FALLBACK_MODEL });
+  return second.ok || second.violation ? second : { ...second, error: `${opts.model}: ${why}; ${GEMINI_FALLBACK_MODEL}: ${second.error}` };
+}
+
 // ── Research mode ─────────────────────────────────────────────────────────────
 // agy's search_web runs even with an empty permission allow-list, and each result lands in the
 // brain as steps/<N>/output.txt: a grounded summary written by agy's search backend, not by the

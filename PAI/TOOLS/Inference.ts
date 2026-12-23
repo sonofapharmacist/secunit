@@ -73,7 +73,7 @@
 import { spawn } from "child_process";
 import { appendFile, appendFileSync, mkdir, mkdirSync, readFileSync } from "fs";
 import { hostname } from "os";
-import { runJailed } from "./AgyJail";
+import { runJailed, runJailedWithFallback } from "./AgyJail";
 import { getApiKey } from "./lib/secrets";
 import { basename, join } from "path";
 
@@ -180,6 +180,8 @@ export interface InferenceOptions {
   backend?: 'claude' | 'ollama' | 'antigravity' | 'antigravity-api' | 'hermes' | 'nous' | 'openrouter';
   /** Ollama model name. Defaults to ollama.default_model from PAI_CONFIG.yaml. */
   model?: string;
+  /** antigravity backend with a pinned `model`: retry once on AgyJail's Gemini fallback if that model is unavailable. Off by default. */
+  agyFallback?: boolean;
   /** Exact Claude model ID for the claude backend, overriding the level's alias.
    * Use where a moving alias would silently change results (eval judges): the
    * 2026-10-09 CLI update repointed `haiku` and halved workload-bench rubric scores. */
@@ -461,6 +463,64 @@ export interface OllamaConfig {
   localMode: boolean;
   /** Maps preferred_host names (host1, host2) to base URLs. Port for host2 comes from inference-routing.yaml per model. */
   inferenceHosts?: Record<string, string>;
+  /** Set when ollama.machines has an entry for this hostname. */
+  machine?: MachineLocalServer;
+}
+
+/**
+ * This machine's own local server (PAI_CONFIG.yaml ollama.machines.<hostname>). The config file syncs
+ * between machines, so per-machine routing is keyed by hostname, not kept in an unsynced file.
+ * It serves one model, so every local call on this machine uses that model whatever name was asked for.
+ */
+export interface MachineLocalServer {
+  url: string;
+  model: string;
+  /** Env name of the key; getApiKey() falls back to passage. */
+  apiKeyEnv?: string;
+  /** PEM of the one certificate to trust. A set-but-unreadable ca_file throws, never skips verification. */
+  ca?: string;
+  disableThinking: boolean;
+}
+
+const MACHINE_HEALTH_TIMEOUT_MS = 2000;
+
+/** Pure: picks this host's entry. PAI_PREFER_LOCAL_HOST still wins when set. */
+export function selectMachineServer(
+  ollama: Record<string, unknown> | undefined,
+  host: string,
+  envHost: string | undefined,
+  readCa: (path: string) => string,
+): MachineLocalServer | undefined {
+  if (envHost) return undefined;
+  const m = (ollama?.machines as Record<string, Record<string, unknown>> | undefined)?.[host];
+  if (!m || typeof m.url !== 'string' || typeof m.model !== 'string') return undefined;
+  return {
+    url: m.url.replace(/\/+$/, ''),
+    model: m.model,
+    apiKeyEnv: typeof m.api_key_env === 'string' ? m.api_key_env : undefined,
+    ca: typeof m.ca_file === 'string' ? readCa(m.ca_file) : undefined,
+    disableThinking: m.disable_thinking === true,
+  };
+}
+
+/** Key and certificate for calls to this machine's server. Added per call, so no other host ever gets them. */
+function machineRequestInit(machine: MachineLocalServer | undefined): { headers: Record<string, string>; tls?: { ca: string } } {
+  if (!machine) return { headers: {} };
+  const key = machine.apiKeyEnv ? getApiKey(machine.apiKeyEnv) : null;
+  return {
+    headers: key ? { Authorization: `Bearer ${key}` } : {},
+    ...(machine.ca ? { tls: { ca: machine.ca } } : {}),
+  };
+}
+
+/** One quick check, so an unreachable server costs 2 s, not the full call timeout. Null when healthy. */
+async function machineServerProblem(machine: MachineLocalServer): Promise<string | null> {
+  try {
+    const res = await fetch(`${machine.url}/health`, { ...machineRequestInit(machine), signal: AbortSignal.timeout(MACHINE_HEALTH_TIMEOUT_MS) } as RequestInit);
+    return res.ok ? null : `health check returned ${res.status}`;
+  } catch (err) {
+    return `health check failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
 }
 
 const DEFAULT_GENERAL_MODEL = 'gemma4:latest';
@@ -509,6 +569,22 @@ export async function readOllamaConfig(): Promise<OllamaConfig> {
     // initial health check and per-model routing both target the same host.
     const envHost = process.env.PAI_PREFER_LOCAL_HOST?.trim();
     const envBaseUrl = envHost ? inferenceHosts?.[envHost] : undefined;
+    const machine = selectMachineServer(ollama, hostname(), envHost, (p) => readFileSync(join(home, '.claude', 'PAI', p), 'utf-8'));
+    if (machine) {
+      const all = { fast: machine.model, standard: machine.model, smart: machine.model, fable: machine.model };
+      return {
+        baseUrl: machine.url,
+        defaultModel: machine.model,
+        generalModel: machine.model,
+        fallbackEnabled: ollama?.fallback_enabled !== undefined ? Boolean(ollama.fallback_enabled) : fallback.fallbackEnabled,
+        fallbackModels: all,
+        preferLocalForLevels: Array.isArray(ollama?.prefer_local_for_levels)
+          ? (ollama.prefer_local_for_levels as string[]).filter((v): v is InferenceLevel => ['fast', 'standard', 'smart', 'fable'].includes(v))
+          : fallback.preferLocalForLevels,
+        localMode: ollama?.local_mode !== undefined ? Boolean(ollama.local_mode) : false,
+        machine,
+      };
+    }
     return {
       baseUrl: envBaseUrl || (ollama?.base_url as string) || fallback.baseUrl,
       defaultModel: (ollama?.default_model as string) || fallback.defaultModel,
@@ -1507,9 +1583,20 @@ async function inferenceOllama(options: InferenceOptions): Promise<InferenceResu
   const timeout = options.timeout ?? OLLAMA_DEFAULT_TIMEOUT_MS;
 
   const config = await readOllamaConfig();
-  const model = options.model || (options.taskType === 'general' ? config.generalModel : config.defaultModel);
+  const { machine } = config;
+  const model = machine?.model ?? (options.model || (options.taskType === 'general' ? config.generalModel : config.defaultModel));
   const resolvedBaseUrl = await resolveBaseUrlForModel(model, config);
-  const serverType = await detectServerType(resolvedBaseUrl);
+  if (machine) {
+    const problem = await machineServerProblem(machine);
+    if (problem) {
+      return {
+        success: false, output: '',
+        error: `Local server unavailable at ${machine.url}: ${problem}`,
+        latencyMs: Date.now() - startTime, level: options.level ?? 'standard', model,
+      };
+    }
+  }
+  const serverType: ServerType = machine ? 'openai' : await detectServerType(resolvedBaseUrl);
 
   // Pre-flight: if routed to a remote host, verify reachability before committing to the full timeout.
   if (resolvedBaseUrl !== config.baseUrl && serverType === 'ollama') {
@@ -1550,7 +1637,7 @@ async function inferenceOllama(options: InferenceOptions): Promise<InferenceResu
   // For llama.cpp OpenAI-compatible servers, check if the active model requires /no_think.
   // qwen3-family models emit empty content with all output in reasoning_content when thinking
   // mode is active; /no_think prefix suppresses it.
-  const requiresNoThink = serverType === 'openai'
+  const requiresNoThink = serverType === 'openai' && !machine
     ? await getActiveModelRequiresNoThink(resolvedBaseUrl, model)
     : false;
   const systemContent = requiresNoThink && options.systemPrompt
@@ -1563,9 +1650,11 @@ async function inferenceOllama(options: InferenceOptions): Promise<InferenceResu
   const timeoutId = setTimeout(() => controller.abort(), timeout);
 
   try {
+    const auth = machineRequestInit(machine);
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      ...(auth.tls ? { tls: auth.tls } : {}),
+      headers: { 'Content-Type': 'application/json', ...auth.headers },
       signal: controller.signal,
       body: JSON.stringify({
         model,
@@ -1577,6 +1666,12 @@ async function inferenceOllama(options: InferenceOptions): Promise<InferenceResu
               ],
               max_tokens: options.maxTokens ?? 2048,
               stream: false,
+              ...(machine?.disableThinking ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+              // With thinking off, Qwen4 sometimes writes its reasoning into the answer (12 of 50 classifier replies
+              // had no usable JSON, 2026-12-22), so the server constrains the output to a JSON object or array.
+              ...(machine && options.expectJson
+                ? { response_format: { type: 'json_schema', json_schema: { name: 'out', schema: { anyOf: [{ type: 'object' }, { type: 'array' }] } } } }
+                : {}),
             }
           : {
               messages: [
@@ -2030,11 +2125,15 @@ async function inferenceAgy(options: InferenceOptions): Promise<InferenceResult>
   // denied, and any tool attempt fails the call (fail closed).
   const level = options.level ?? 'standard';
   // --model pins an agy model id (e.g. gemini-4-hydrogen-medium); otherwise agy uses GP's settings model.
-  const agyModel = options.model ?? readAgyModelId();
+  let agyModel = options.model ?? readAgyModelId();
   const combined = options.systemPrompt
     ? `${options.systemPrompt}\n\n${options.userPrompt}`
     : options.userPrompt;
-  const r = await runJailed(combined, { model: options.model, timeoutSec: Math.ceil((options.timeout ?? 60000) / 1000) });
+  const timeoutSec = Math.ceil((options.timeout ?? 60000) / 1000);
+  const r = options.agyFallback && options.model
+    ? await runJailedWithFallback(combined, { model: options.model, timeoutSec })
+    : await runJailed(combined, { model: options.model, timeoutSec });
+  if (options.model) agyModel = r.model; // the model that answered, which may be the fallback
   const latencyMs = r.duration_ms;
   if (r.violation) {
     return { success: false, output: '', error: `agy tool_use_violation [${r.tool_calls.join(', ')}] session=${r.session}`, latencyMs, level, model: agyModel };
@@ -2637,6 +2736,7 @@ async function main() {
   let backend: 'claude' | 'ollama' | 'antigravity' | 'antigravity-api' | 'hermes' | 'nous' | 'openrouter' = 'claude';
   let model: string | undefined;
   let claudeModel: string | undefined;
+  let agyFallback = false;
   let fallbackToOllama: boolean | undefined;
   let localFirst: boolean | undefined;
   let taskType: 'code' | 'general' | undefined;
@@ -2672,6 +2772,8 @@ async function main() {
     } else if (args[i] === '--model' && args[i + 1]) {
       model = args[i + 1];
       i++;
+    } else if (args[i] === '--agy-fallback') {
+      agyFallback = true;
     } else if (args[i] === '--claude-model' && args[i + 1]) {
       claudeModel = args[i + 1];
       i++;
@@ -2788,6 +2890,7 @@ async function main() {
     level,
     backend,
     model,
+    agyFallback,
     claudeModel,
     expectJson,
     timeout,

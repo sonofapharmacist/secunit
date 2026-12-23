@@ -491,6 +491,18 @@ const ROSTER: SlotSpec[] = [
     timeoutSec: 600, maxTokens: 32000,
   },
   {
+    // 2026-12-17: API preview; reasoning_effort "low" | "high" | "max".
+    key: "mistral5_nano", label: "Mistral 5 Nano preview (Mistral direct, reasoning high)",
+    provider: "mistral", model: "mistral-5-nano", reasoningEffort: "high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-12-17: API preview; reasoning_effort "low" | "high" | "max".
+    key: "mistral5_flash", label: "Mistral 5 Flash preview (Mistral direct, reasoning high)",
+    provider: "mistral", model: "mistral-5-flash", reasoningEffort: "high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
     key: "devstralMed", label: "Mistral Devstral Med (Mistral direct, coding leader)",
     provider: "mistral", model: "devstral-medium-latest",
     timeoutSec: 300, maxTokens: 8192,
@@ -531,6 +543,13 @@ const ROSTER: SlotSpec[] = [
     key: "or_deepseek_v41_flash", label: "DeepSeek V4.1 Flash (OpenRouter, pinned to CoreWeave fp8)",
     provider: "openrouter", model: "deepseek/deepseek-v4.1-flash",
     orProviderOrder: ["coreweave/fp8"],
+    timeoutSec: 400, maxTokens: 32000,
+  },
+  {
+    // 1214 snapshot, listed 2026-12-14. No CoreWeave endpoint; pinned DeepInfra fp8.
+    key: "or_deepseek_v41_flash_1214", label: "DeepSeek V4.1 Flash 1214 (OpenRouter, pinned to DeepInfra fp8)",
+    provider: "openrouter", model: "deepseek/deepseek-v4.1-flash-1214",
+    orProviderOrder: ["deepinfra/fp8"],
     timeoutSec: 400, maxTokens: 32000,
   },
   {
@@ -755,6 +774,48 @@ const ROSTER: SlotSpec[] = [
     timeoutSec: 600, maxTokens: 32000,
   },
   {
+    // 2026-12-21. Effort pinned to medium to match the Anthropic-direct Claude slots.
+    key: "or_sonnet56", label: "Claude Sonnet 5.6 (OpenRouter, medium effort)",
+    provider: "openrouter", model: "anthropic/claude-sonnet-5.6",
+    orReasoningEffort: "medium",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-12-21. Effort pinned to medium to match the Anthropic-direct Claude slots.
+    key: "or_opus56", label: "Claude Opus 5.6 (OpenRouter, medium effort)",
+    provider: "openrouter", model: "anthropic/claude-opus-5.6",
+    orReasoningEffort: "medium",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // Wired 2026-12-21. Effort pinned to medium to match the Anthropic-direct Claude slots.
+    key: "or_fable52", label: "Claude Fable 5.2 (OpenRouter, medium effort)",
+    provider: "openrouter", model: "anthropic/claude-fable-5.2",
+    orReasoningEffort: "medium",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // Wired 2026-12-21. Effort pinned to medium, like the Claude 5.6 slots.
+    key: "or_gpt62_sol", label: "OpenAI GPT-6.2 Sol (OpenRouter, medium effort)",
+    provider: "openrouter", model: "openai/gpt-6.2-sol",
+    orReasoningEffort: "medium",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // Wired 2026-12-21. Effort pinned to medium, like the Claude 5.6 slots.
+    key: "or_gpt61_terra", label: "OpenAI GPT-6.1 Terra (OpenRouter, medium effort)",
+    provider: "openrouter", model: "openai/gpt-6.1-terra",
+    orReasoningEffort: "medium",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // Wired 2026-12-21. Effort pinned to medium, like the Claude 5.6 slots.
+    key: "or_gpt6_luna", label: "OpenAI GPT-6 Luna (OpenRouter, medium effort)",
+    provider: "openrouter", model: "openai/gpt-6-luna",
+    orReasoningEffort: "medium",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
     key: "or_grok47", label: "xAI Grok 4.7 (OpenRouter)",
     provider: "openrouter", model: "x-ai/grok-4.7",
     timeoutSec: 600, maxTokens: 32000,
@@ -798,6 +859,12 @@ const ROSTER: SlotSpec[] = [
     // 2026-12-06: Gemini 4 Neon via jailed agy on AI Pro; $0 subscription quota.
     key: "agy_gemini4_neon_high", label: "Google Gemini 4 Neon High (Antigravity, jailed agy, AI Pro)",
     provider: "agy", model: "gemini-4-neon-high",
+    timeoutSec: 600, maxTokens: 32000,
+  },
+  {
+    // 2026-12-20: Gemini Helium (Hydrogen's successor) via jailed agy on AI Pro; $0 subscription quota.
+    key: "agy_gemini_helium_high", label: "Google Gemini Helium High (Antigravity, jailed agy, AI Pro)",
+    provider: "agy", model: "gemini-helium-high",
     timeoutSec: 600, maxTokens: 32000,
   },
   {
@@ -866,6 +933,21 @@ const ROSTER: SlotSpec[] = [
   {
     key: "qwen4_35b_a3b", label: "Qwen4-35B-A3B (your-inference-host UD-Q8_K_XL, engram CPU/SSD, MTP n2, eviction-mode)",
     provider: "llamacpp", model: "qwen4_35b_a3b",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "qwen4_35b_a3b_xhigh", label: "Qwen4-35B-A3B xhigh (your-inference-host UD-Q8_K_XL, server --reasoning-effort xhigh)",
+    provider: "llamacpp", model: "qwen4_35b_a3b_xhigh",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "qwen4_35b_a3b_q4kxl_autogen", label: "Qwen4-35B-A3B (autogen L4 UD-Q4_K_XL, default effort, b4096)",
+    provider: "llamacpp", model: "qwen4_q4kxl",
+    timeoutSec: 1800, maxTokens: 32000,
+  },
+  {
+    key: "qwen4_35b_a3b_dondon_q5ks_xhigh", label: "Qwen4-35B-A3B dondon Q5_K_S xhigh (your-inference-host, 24GB on-GPU)",
+    provider: "llamacpp", model: "qwen4_35b_a3b_dondon_q5ks_xhigh",
     timeoutSec: 1800, maxTokens: 32000,
   },
   {
@@ -1149,6 +1231,9 @@ const PRICING: Record<
   // Large 4 preview, standard tier (OR live catalog + Mistral pricing page, 2026-10-07).
   // Mistral also shows $1.36/$4.18 beside it, exactly 2×: likely the priority tier.
   "mistral-large-4": { input: 0.68, output: 2.09 },
+  // Mistral 5 previews (mistral.ai/news/mistral-5, 2026-12-17).
+  "mistral-5-nano": { input: 0.105, output: 0.30 },
+  "mistral-5-flash": { input: 0.21, output: 0.60 },
   "devstral-medium-latest": { input: 0.4, output: 2 },
   "codestral-latest": { input: 0.3, output: 0.9 },
   "mistral-default": { input: 1, output: 3 },
@@ -1179,6 +1264,11 @@ const PRICING: Record<
   "poolside/laguna-xs-2.1:free": { input: 0, output: 0 },
   "stealth/space-bunny-alpha": { input: 0, output: 0 },
   "minimax/minimax-m3.1-flash:free": { input: 0, output: 0 },
+  "anthropic/claude-sonnet-5.6": { input: 2, output: 10 },
+  "anthropic/claude-opus-5.6": { input: 4, output: 20 },
+  "anthropic/claude-fable-5.2": { input: 8, output: 40 },
+  "openai/gpt-6.2-sol": { input: 2, output: 10 },
+  "openai/gpt-6.1-terra": { input: 1, output: 5 },
   "x-ai/grok-4.7": { input: 1.6, output: 4.8 },
   "tencent/hy4-preview": { input: 0.834, output: 2.501 },
   "google/gemini-4-argon": { input: 2.00, output: 10.00 },
@@ -1392,6 +1482,7 @@ interface OpenRouterResponse {
   choices: Array<{
     message: { role: string; content: string };
     finish_reason?: string;
+    native_finish_reason?: string;
   }>;
   usage?: {
     prompt_tokens?: number;
@@ -1488,7 +1579,8 @@ export async function callOpenRouter(
         routing: {
           served_by: raw.model ?? model,
           model_returned: raw.model ?? model,
-          stop_reason: raw.choices?.[0]?.finish_reason ?? null,
+          // OR normalizes finish_reason; a Claude refusal only shows as native_finish_reason "refusal".
+          stop_reason: raw.choices?.[0]?.native_finish_reason === "refusal" ? "refusal" : raw.choices?.[0]?.finish_reason ?? null,
           stop_details_category: null,
           iterations: [],
           served_by_fallback: raw.model !== model,
@@ -1609,7 +1701,8 @@ export async function callMistral(
         model: opts.model,
         messages,
         max_tokens: opts.maxTokens ?? 8192,
-        temperature: 0.2,
+        // Mistral 5 rejects any temperature but 1.0 ("controlled by reasoning_effort", 2026-12-17).
+        ...(/^mistral-5-/.test(opts.model) ? {} : { temperature: 0.2 }),
         ...(opts.reasoningEffort ? { reasoning_effort: opts.reasoningEffort } : {}),
       }),
       signal: ctrl.signal,
@@ -1620,7 +1713,7 @@ export async function callMistral(
     const status = resp.status;
     const raw = (await resp.json()) as MistralResponse;
     if (!resp.ok) {
-      const errBody = raw.error?.message ?? `HTTP ${status}`;
+      const errBody = raw.error?.message ?? (raw as { message?: string }).message ?? `HTTP ${status}`;
       return {
         text: "",
         meta: {

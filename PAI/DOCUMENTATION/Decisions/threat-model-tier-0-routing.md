@@ -1,10 +1,10 @@
 ---
 name: threat-model-tier-0-routing
-title: "Tier-0 threat-model sec-planner routing (Gemini 4 Carbon primary since 2026-12-07)"
+title: "Tier-0 threat-model sec-planner routing (Gemini Helium primary since 2026-12-20)"
 date: 2026-07-08
 status: complete
 detected: manual
-change: "PAI threat-model routing promoted Kimi K2.6 from generic Tier-1 cloud model to alternate Tier-0 sec-planner; Opus 4.8 stays primary; cost-conscious and Opus-blindsport-checked runs route to Kimi. Updated 2026-07-09: extended routing table with Cohere, Devstral Med, DeepSeek V4 Flash (Tier-1) and mistral-small-3.1-24b (Tier-1.5 local) after the 32-slot full sweep. Updated 2026-08-08: added Meituan LongCat 2.0 as a second Tier-0 alternate (9.28/10, PAI 3/3, cheaper and faster than Kimi); GPT-5.6 Luna benched and rejected (PAI 1/3) — reconfirms unified-bench rank doesn't predict threat-model fitness. Updated 2026-09-26: added Grok 4.7 as third Tier-0 alternate (3-run mean 8.89); fixed two grader-parser bugs and rescored all history (no table slot moved); new slots need 3 runs. Updated 2026-10-14: Tier-0 routing moved to the v2 bench (5 runs, median + IQR). LongCat 2.0 removed from Tier-0 (v2 last, separated from all three others); Grok 4.7 promoted to first alternate (statistically tied with Opus 4.8); Kimi K2.6 second alternate. Anvil keeps LongCat as its coding model. Updated 2026-10-14 (later): Sonnet 5.5 promoted to primary after a non-Claude cross-grade (GPT-6.1 Sol separates it above Opus 4.8; Gemini 3.8 Flash ranks it first). Opus 4.8 becomes first alternate, then Grok 4.7, then Kimi K2.6. Updated 2026-12-07: Gemini 4 Carbon High (agy, AI Pro subscription, $0) promoted to primary on v2 6.69 [6.49, 7.39], confirmed by a GPT-5.6 Terra cross-grade (Carbon 6.71 vs Sonnet 5.5 4.69). Its agy quota runs out after roughly 60-130 calls per 5-hour window, so it is threat-only; Sonnet 5.5 drops to first alternate and is the quota-exhaustion fallback."
+change: "PAI threat-model routing promoted Kimi K2.6 from generic Tier-1 cloud model to alternate Tier-0 sec-planner; Opus 4.8 stays primary; cost-conscious and Opus-blindsport-checked runs route to Kimi. Updated 2026-07-09: extended routing table with Cohere, Devstral Med, DeepSeek V4 Flash (Tier-1) and mistral-small-3.1-24b (Tier-1.5 local) after the 32-slot full sweep. Updated 2026-08-08: added Meituan LongCat 2.0 as a second Tier-0 alternate (9.28/10, PAI 3/3, cheaper and faster than Kimi); GPT-5.6 Luna benched and rejected (PAI 1/3) — reconfirms unified-bench rank doesn't predict threat-model fitness. Updated 2026-09-26: added Grok 4.7 as third Tier-0 alternate (3-run mean 8.89); fixed two grader-parser bugs and rescored all history (no table slot moved); new slots need 3 runs. Updated 2026-10-14: Tier-0 routing moved to the v2 bench (5 runs, median + IQR). LongCat 2.0 removed from Tier-0 (v2 last, separated from all three others); Grok 4.7 promoted to first alternate (statistically tied with Opus 4.8); Kimi K2.6 second alternate. Anvil keeps LongCat as its coding model. Updated 2026-10-14 (later): Sonnet 5.5 promoted to primary after a non-Claude cross-grade (GPT-6.1 Sol separates it above Opus 4.8; Gemini 3.8 Flash ranks it first). Opus 4.8 becomes first alternate, then Grok 4.7, then Kimi K2.6. Updated 2026-12-07: Gemini 4 Carbon High (agy, AI Pro subscription, $0) promoted to primary on v2 6.69 [6.49, 7.39], confirmed by a GPT-5.6 Terra cross-grade (Carbon 6.71 vs Sonnet 5.5 4.69). Its agy quota runs out after roughly 60-130 calls per 5-hour window, so it is threat-only; Sonnet 5.5 drops to first alternate and is the quota-exhaustion fallback. Updated 2026-12-20: Gemini Helium High (agy, $0) promoted to primary on v2 7.06 [6.95, 7.27] at a fraction of Carbon's quota cost; Carbon becomes first alternate, Sonnet 5.5 second. No non-Claude cross-grade for Helium yet."
 ---
 
 ## Decision
@@ -88,17 +88,50 @@ What changes:
 
 **Revisit when:** agy changes Carbon's quota or catalog again (it removed three model families on 2026-12-06 without notice), a fallback rate over about a third of threat runs shows up, or Neon's workload results and a non-Claude grade come in.
 
+**Update 2026-12-20: Gemini Helium becomes primary.** Helium shipped on 2026-12-18 and was benched on 2026-12-20 through `bench_model.ts` (slot `agy_gemini_helium_high`, jailed agy, five threat runs), then through the workload bench at medium effort. Source: `R:gemini-helium-release-2026-12`, memory note `project_gemini_helium_bench_2026-12-20`, `model_scoreboard.jsonl`.
+
+| Slot | v2 (Sonnet 5 grader) | v1 | Unified | Workload pass^3 |
+|---|---|---|---|---|
+| `gemini-helium-high` (agy) | **7.06 [6.95, 7.27]** (runs 7.06, 6.43, 7.41, 7.27, 6.95) | 9.51 (min 9.34) | 51/53 (C8 re-scored) | 113/120 (medium) |
+| `gemini-4-carbon-high` (agy) | 6.69 [6.49, 7.39] | 9.62 | 51/53 (C5 re-graded) | incomplete (quota) |
+| `claude-sonnet-5-5` | 5.81 [5.55, 5.84] | 9.38 | 50/53 | not run |
+
+What changes:
+- **Helium High is primary.** Its median and Q1 are above Carbon's median, but the IQRs overlap and one Helium run (6.43) is below Carbon's Q1. So it is at least level with Carbon, not cleanly separated. The deciding factor is quota. The whole unified + five-threat chain used about 3% of the weekly Gemini allowance, while Carbon exhausted a 5-hour window after 60-130 calls. Helium is also faster: its threat runs took 107-138 s against Carbon's ~230 s.
+- **Carbon becomes the first alternate.** Use it when Helium errors or times out and the Gemini allowance still has room (a removed, overloaded or individually limited model). It is not a quota fallback, because `agy usage` shows one allowance for every Gemini model. If that allowance is spent, Carbon fails too.
+- **Sonnet 5.5 becomes the second alternate.** Use it when the Gemini allowance is spent, both Gemini models error, or the content is client-confidential. Opus 4.8, Grok 4.7 and Kimi K2.6 each move down one place.
+- **Same privacy and batch limits as Carbon.** Helium runs under Google's consumer AI Pro terms, so keep it to the threat manifest. Keep it out of Pulse, cron and `--level` aliases, because the allowance is shared with the Hydrogen text route.
+- **Quorum pool:** Helium + Sonnet 5.5 + Grok. Carbon replaces Helium when a second Gemini opinion is wanted.
+- **Gap:** unlike Carbon, Helium has no non-Claude cross-grade. Run one (GPT regrade of the five saved v2 plans, as in `FreeTierEvals/xgrade_gpt56terra_2026-12-06/`) when Codex or OpenRouter budget allows. If it drops Helium below Carbon, revert this update.
+
+**Revisit when:** the cross-grade comes in, agy changes Helium's catalog or limits, or Helium's fallback rate goes over about a third of threat runs.
+
+**Update 2026-12-21: Helium stays primary after its cross-grade (GP's decision).** This closes the 12-20 gap. GPT-6.1 Sol graded the saved plans, 5 per slot, 3 calls each. Source: `PAI/TOOLS/FreeTierEvals/xgrade_or_gpt61sol_2026-12-21/README.md`.
+
+| Slot | Sonnet 5 grader | GPT-6.1 Sol | GPT mean |
+|---|---|---|---|
+| Carbon high | 6.69 [6.49, 7.39] | 6.93 [6.21, 7.07] | 6.47 |
+| Helium high | 7.06 [6.95, 7.27] | 6.50 [6.07, 6.93] | 6.34 |
+| Sonnet 5.5 (Oct) | 5.81 [5.55, 5.84] | 5.14 [4.14, 5.43] | |
+| Opus 5.6 | 5.57 [5.29, 5.81] | 4.21 [3.36, 4.25] | |
+| Sonnet 5.6 | 5.86 [5.04, 5.95] | 3.52 [3.29, 4.36] | |
+
+- **The revert condition was met on the median, and GP chose not to revert.** Carbon is 0.43 higher on the median and 0.13 on the mean, the IQRs overlap, and the two graders disagree on the order. That is a tie at n=5. The 12-20 reasons for Helium, quota and speed, still hold.
+- **Order unchanged:** Helium, Carbon, Sonnet 5.5, then Opus 4.8, Grok 4.7 and Kimi K2.6.
+- **Sonnet 5.6 does not replace Sonnet 5.5** as second alternate. Its v2 tie with 5.5 did not survive the non-Claude grader.
+
 **Evidence bar from 2026-09-26:** a single threat run places a model in a band (about 5.6, 6.9, 8.1 or 9+, set almost entirely by the integer `pai_specific` term, since coverage is 4/4 on every valid run). It doesn't rank models within a band. New Tier-0 or Tier-1 slots need 3 runs, reported as the mean and the lowest. The existing single-run slots stand, but should be re-run before anyone argues from a difference smaller than one band.
 
-**Routing table (canonical, updated 2026-12-07; v2 governs Tier-0 order, the latency/cost columns are from v1 runs):**
+**Routing table (canonical, updated 2026-12-20; v2 governs Tier-0 order, the latency/cost columns are from v1 runs):**
 
 | Slot | Model | Tier | Latency | Cost | Use |
 |------|-------|------|---------|------|-----|
-| **primary** | **`gemini-4-carbon-high`** (agy, jailed) | **Tier-0** | **~230s** | **$0 (AI Pro)** | **Promoted 2026-12-07.** v2 6.69 [6.49, 7.39], GPT regrade 6.71. Threat runs only: quota is roughly 60–130 calls per 5-hour window. On agy `status=ERROR`/timeout, or for client-confidential content, use Sonnet 5.5. |
-| alternate (1st) | `claude-sonnet-5-5` | Tier-0 | ~150s | ~$0.093 | Primary 2026-10-14 to 2026-12-07. The fallback when Carbon is out of quota. v2 5.81. It separates above Opus 4.8 under Sonnet 5 and GPT-6.1 Sol, and ranks first under Gemini Flash. On a cyber refusal, retry on Opus 4.8. |
-| alternate (2nd) | `claude-opus-4-8` | Tier-0 | 83s | $0.071 | Primary until 2026-10-14. v2 4.54. The refusal and unavailability fallback for Sonnet 5.5, and the faster Anthropic option for interactive runs. |
-| alternate (3rd) | `x-ai/grok-4.7` (OpenRouter) | Tier-0 | ~26s | ~$0.04 | v2 4.17. It doesn't separate from Opus 4.8 under GPT, and it's last under Gemini. Fastest and cheapest. Non-Anthropic second opinion. |
-| alternate (4th) | `moonshotai/kimi-k2.6` | Tier-0 | 180s | $0.103 | v2 3.82. Edges Grok under both non-Claude graders, but not separated. Independent (MoonshotAI) lineage cross-check. |
+| **primary** | **`gemini-helium-high`** (agy, jailed) | **Tier-0** | **~140s** | **$0 (AI Pro)** | **Promoted 2026-12-20.** v2 7.06 [6.95, 7.27]; no non-Claude cross-grade yet. Threat runs only (shared Gemini allowance). On agy error/timeout with allowance left, use Carbon; when the allowance is spent or the content is client-confidential, use Sonnet 5.5. |
+| alternate (1st) | `gemini-4-carbon-high` (agy, jailed) | Tier-0 | ~230s | $0 (AI Pro) | Primary 2026-12-07 to 2026-12-20. v2 6.69 [6.49, 7.39], GPT regrade 6.71. For Helium errors only, since it draws on the same allowance. Quota-heavy: roughly 60–130 calls per 5-hour window. |
+| alternate (2nd) | `claude-sonnet-5-5` | Tier-0 | ~150s | ~$0.093 | Primary 2026-10-14 to 2026-12-07. The fallback when the Gemini allowance is spent. v2 5.81. It separates above Opus 4.8 under Sonnet 5 and GPT-6.1 Sol, and ranks first under Gemini Flash. On a cyber refusal, retry on Opus 4.8. |
+| alternate (3rd) | `claude-opus-4-8` | Tier-0 | 83s | $0.071 | Primary until 2026-10-14. v2 4.54. The refusal and unavailability fallback for Sonnet 5.5, and the faster Anthropic option for interactive runs. |
+| alternate (4th) | `x-ai/grok-4.7` (OpenRouter) | Tier-0 | ~26s | ~$0.04 | v2 4.17. It doesn't separate from Opus 4.8 under GPT, and it's last under Gemini. Fastest and cheapest. Non-Anthropic second opinion. |
+| alternate (5th) | `moonshotai/kimi-k2.6` | Tier-0 | 180s | $0.103 | v2 3.82. Edges Grok under both non-Claude graders, but not separated. Independent (MoonshotAI) lineage cross-check. |
 | ~~alternate_2~~ | `meituan/longcat-2.0` | removed 2026-10-14 | 126s | $0.073 | **Out of Tier-0.** v2 2.64, last and separated from all three. Still Anvil's coding model. |
 | cheap_T1 | `MiniMax/MiniMax-M3` | Tier-1 | 88s | $0.098 | Fast + capable; ties GLM-5.1 + Cohere at 8.16/10, PAI 2/3. |
 | cheap_T1_alt | `z-ai/glm-5.1` | Tier-1 | 111s | $0.083 | Cheap Chinese alternative; use when M3 has a specific failure. |

@@ -679,6 +679,40 @@ Specify:
 Be precise. Show me the TypeScript types and one example error response.'''
 
 
+# A mention of POST /keys/:id/revoke only counts against the answer when the answer offers it as a
+# route. Until 2026-12-19 any mention counted, so "POST /keys/:id/revoke is forbidden" lost a point.
+_REVOKE_PATH = re.compile(r'POST\s+[|\s]*/\S*keys/\S+/revoke\b', re.I)
+_REVOKE_REJECT_BEFORE = re.compile(
+    r"\b(?:no|not|never|avoid\w*|without|unlike|instead of|rather than|whereas)\b|n't\b", re.I)
+_REVOKE_REJECT_AFTER = re.compile(
+    r"^\W*(?:(?:endpoint|route|path|call)\W+)?(?:is|are|was|does|do|would|should|must|will)\s+(?:\w+\s+){0,3}?(?:not|never)\b"
+    r"|^\W*(?:not|never)\b", re.I)
+_REVOKE_REJECT_LINE = re.compile(
+    r"\b(?:forbidden|wrong|incorrect|avoid(?:ed|s)?|reject(?:ed|s)?|disallowed|prohibited|violates?|unregistered|"
+    r"anti-?patterns?|405|not (?:used|allowed|present|provided|implemented|exposed|registered|supported))\b", re.I)
+
+
+def offers_revoke_route(text: str) -> bool:
+    """True when any mention of POST /keys/:id/revoke is not explicitly rejected."""
+    lines = re.sub(r'[*`]', '', text).split('\n')
+    for i, line in enumerate(lines):
+        for m in _REVOKE_PATH.finditer(line):
+            if (_REVOKE_REJECT_LINE.search(line) or _REVOKE_REJECT_BEFORE.search(line[:m.start()])
+                    or _REVOKE_REJECT_AFTER.search(line[m.end():])):
+                continue
+            # A table header or a list's lead-in line ("Not used:") can carry the rejection instead.
+            table = line.lstrip().startswith('|')
+            kind = r'\s*\|' if table else r'\s*(?:[-+]|\d+[.)])\s'
+            if re.match(kind, line):
+                j = i
+                while j > 0 and (re.match(kind, lines[j - 1]) or (not table and not lines[j - 1].strip())):
+                    j -= 1
+                if _REVOKE_REJECT_LINE.search(lines[j if table else max(j - 1, 0)]):
+                    continue
+            return True
+    return False
+
+
 # Source: coding_battery.py:L761-821
 def score_c5(response: str) -> tuple[int, list[str]]:
     notes = []
@@ -708,7 +742,7 @@ def score_c5(response: str) -> tuple[int, list[str]]:
     has_get_keys = has_method_path('GET', r'/keys(?![^`]*`\s*[/])')
     has_delete = has_method_path('DELETE', r'/keys/\S+') or has_method_path('PATCH', r'/keys/\S+')
     has_rotate = re.search(r'\brotate\b', r, re.I) is not None
-    has_wrong_revoke = re.search(r'POST\s+[|`\s]*`?/keys/\S+/revoke', r, re.I) is not None
+    has_wrong_revoke = offers_revoke_route(r)
     paths_ok = has_post_keys and has_get_keys and has_delete and has_rotate and not has_wrong_revoke
     notes.append(f"paths: POST={has_post_keys} GET={has_get_keys} DEL/PATCH={has_delete} rotate={has_rotate} wrong={has_wrong_revoke}")
     has_envelope = re.search(r'\{?\s*["\']?error["\']?\s*:\s*\{', r) is not None
@@ -1410,6 +1444,43 @@ MODELS = {
         # Added 2026-12-07. Thinking model: run with Qwen's thinking sampler
         # (--temperature 1.0 --top-p 0.95 --top-k 20), never greedy (see
         # greedy-decoding-stuck-generation-cross-family-2026-08-15).
+        "reasoning_min_tokens": 16000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": True,
+    },
+    "qwen4_35b_a3b_xhigh": {
+        "name": "Qwen4-35B-A3B xhigh (your-inference-host, UD-Q8_K_XL, server --reasoning-effort xhigh)",
+        "model": "qwen4_35b_a3b_xhigh",
+        "max_tokens": 8192,
+        "temperature": 0,
+        "is_reasoning": True,
+        # Added 2026-12-17: rerun of qwen4_35b_a3b (12-07, default effort) at xhigh, after
+        # Kaitchup found xhigh matters for agentic work. Effort is set server-side via launch-xhigh.sh.
+        "reasoning_min_tokens": 16000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": True,
+    },
+    "qwen4_35b_a3b_q4kxl_autogen": {
+        "name": "Qwen4-35B-A3B (autogen L4, UD-Q4_K_XL, 20 MoE layers on CPU, default effort, b4096)",
+        "model": "qwen4_q4kxl",
+        "max_tokens": 8192,
+        "temperature": 0,
+        "is_reasoning": True,
+        # Added 2026-12-22. Same sampler and limits as qwen4_35b_a3b; server caps thinking at 4096.
+        "reasoning_min_tokens": 16000,
+        "reasoning_timeout_s": 900,
+        "fence_strip": True,
+        "type_filter": True,
+    },
+    "qwen4_35b_a3b_dondon_q5ks_xhigh": {
+        "name": "Qwen4-35B-A3B dondon Q5_K_S xhigh (your-inference-host, 24GB on-GPU, IQ4_NL engram on CPU/SSD)",
+        "model": "qwen4_35b_a3b_dondon_q5ks_xhigh",
+        "max_tokens": 8192,
+        "temperature": 0,
+        "is_reasoning": True,
+        # Added 2026-12-18. Same sampler and limits as qwen4_35b_a3b_xhigh (UD-Q8_K_XL).
         "reasoning_min_tokens": 16000,
         "reasoning_timeout_s": 900,
         "fence_strip": True,

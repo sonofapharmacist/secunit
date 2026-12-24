@@ -37,9 +37,12 @@ try {
   const s = JSON.parse(readFileSync(settingsFile, 'utf-8')); s.hooks.Stop.push(mine); writeFileSync(settingsFile, JSON.stringify(s))
   appendFileSync(join(root, 'CLAUDE.md'), 'my rule\n'); writeFileSync(join(root, 'PAI/USER/About-me.md'), 'me')
   const before = tree()
+  // Releases from 0.13.0 on install with the updater, which leaves its own .secunit/ behind.
+  // --check must not create it or change it; whether it was already there depends on the old release.
+  const hadState = existsSync(join(root, '.secunit'))
 
   rmSync(clone, { recursive: true }); cpSync(newDir, clone, { recursive: true, verbatimSymlinks: true })
-  r = install('--check'); check('--check changes nothing', r.status === 0 && same(tree(), before) && !existsSync(join(root, '.secunit')), r.stderr.slice(-400))
+  r = install('--check'); check('--check changes nothing', r.status === 0 && same(tree(), before) && existsSync(join(root, '.secunit')) === hadState, r.stderr.slice(-400))
   r = install(); check('update exits 0', r.status === 0, (r.stdout + r.stderr).slice(-600))
   const m = parseManifest(readFileSync(join(clone, 'secunit-manifest.json'), 'utf-8'))
   const bad = Object.entries(m.files).filter(([p, f]) => f.class !== 'user' && p !== 'CLAUDE.md' && (!existsSync(join(root, p)) || hashFile(join(root, p)) !== f.sha256)).map(([p]) => p)

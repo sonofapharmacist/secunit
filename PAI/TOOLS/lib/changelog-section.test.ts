@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { changelogSection, githubRepoSlug } from './changelog-section'
+import { changelogProblems, changelogSection, githubRepoSlug } from './changelog-section'
 
 const CL = [
   '# Changelog', '', '## [Unreleased]', '', '---', '',
@@ -51,4 +51,22 @@ describe('githubRepoSlug', () => {
     expect(githubRepoSlug('https://evil.example/?u=//github.com/owner/repo')).toBeNull())
   test('//github.com in path with .git → null', () =>
     expect(githubRepoSlug('https://evil.example/a//github.com/owner/repo.git')).toBeNull())
+})
+
+describe('changelogProblems', () => {
+  test('a versioned section and an empty Unreleased pass', () => expect(changelogProblems(CL, '0.9.0')).toEqual([]))
+  test('no Unreleased heading at all passes', () => expect(changelogProblems('## [1.0.0]\nnotes', '1.0.0')).toEqual([]))
+  test('missing version section fails', () => {
+    const p = changelogProblems(CL, '1.0.0')
+    expect(p).toHaveLength(1)
+    expect(p[0]).toContain('## [1.0.0]')
+  })
+  test('notes left under Unreleased fail, even with the version section present', () => {
+    const p = changelogProblems('## [Unreleased]\n- pending\n\n## [1.0.0]\nnotes', '1.0.0')
+    expect(p).toHaveLength(1)
+    expect(p[0]).toContain('Unreleased')
+  })
+  test('notes only under Unreleased (the 0.13.1 slip) fails twice', () => {
+    expect(changelogProblems('## [Unreleased]\n- pending\n\n## [0.13.0]\nold', '0.13.1')).toHaveLength(2)
+  })
 })

@@ -33,3 +33,19 @@ export function githubRepoSlug(remote: string): string | null {
   const m = uri ?? scp
   return m ? `${m[1]}/${m[2]}` : null
 }
+
+/**
+ * Why `changelog` can't ship as `version`: no section for it, or notes still waiting
+ * under `## [Unreleased]`. Empty when it can. release.ts blocks on any entry, because
+ * a missing section publishes a stub GitHub Release (0.13.0 nearly did; 0.13.1 did).
+ */
+export function changelogProblems(changelog: string, version: string): string[] {
+  const problems: string[] = []
+  if (!changelogSection(changelog, version)) {
+    problems.push(`no "## [${version}]" section with notes — rename [Unreleased] to [${version}] or add one`)
+  }
+  if (changelogSection(changelog, 'Unreleased')) {
+    problems.push('"## [Unreleased]" still has notes — move them under the release they ship in')
+  }
+  return problems
+}

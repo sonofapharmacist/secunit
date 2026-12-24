@@ -32,7 +32,7 @@ import { tmpdir, homedir } from 'os'
 import { createInterface } from 'readline'
 import { parse as parseYaml, stringify as yamlStringify } from 'yaml'
 import { runSemanticLeakScan, PROSE_EXTS, type SemanticFlag } from './SemanticLeakGate'
-import { changelogSection, githubRepoSlug } from './lib/changelog-section'
+import { changelogProblems, changelogSection, githubRepoSlug } from './lib/changelog-section'
 import { filterSkillRoutingLines } from './lib/skill-routing-filter'
 import { SHIPPED_AUTO_MODE, autoModeProblems } from './lib/auto-mode-policy'
 import { MANIFEST_NAME, serializeManifest } from './lib/secunit-update/manifest'
@@ -1267,6 +1267,16 @@ function writeManifest(version: string): void {
   writeFileSync(join(STAGE_ROOT, MANIFEST_NAME), serializeManifest(buildManifest(STAGE_ROOT, version, loadHistory())), 'utf-8')
 }
 
+function runChangelogGate(version: string): boolean {
+  log('\n📰 Running changelog gate')
+  const path = join(STAGE_ROOT, 'CHANGELOG.md')
+  const problems = existsSync(path) ? changelogProblems(readFileSync(path, 'utf-8'), version) : ['CHANGELOG.md is missing from the stage']
+  if (problems.length === 0) { log(`  ✓ Changelog gate: [${version}] has notes`); return true }
+  fail(`Changelog gate: ${problems.length} problem(s) in PAI/DOCUMENTATION/secunit-CHANGELOG.md`)
+  for (const p of problems) log(`    ${p}`)
+  return false
+}
+
 function runManifestGate(version: string): boolean {
   log('\n🧾 Running manifest gate')
   const lastPublished = JSON.parse(readFileSync(join(CLAUDE_DIR, 'settings.json'), 'utf-8'))?.pai?.version ?? ''
@@ -1717,16 +1727,18 @@ async function main() {
   const secretOk = runSecretScan()
   const autoModeOk = runAutoModeGate()
   const manifestOk = runManifestGate(version)
+  const changelogOk = runChangelogGate(version)
   const { pass: identOk, hits } = runIdentifierGate()
   const { pass: privZoneOk, unlisted } = runPrivateZoneGate()
   const { pass: proseTipOk, flagged } = await runProseTipGate()
 
-  if (!adrOk || !secretOk || !autoModeOk || !manifestOk || !identOk || !privZoneOk || !proseTipOk) {
+  if (!adrOk || !secretOk || !autoModeOk || !manifestOk || !changelogOk || !identOk || !privZoneOk || !proseTipOk) {
     fail(`\nRelease gate FAILED`)
     fail(`  ADR stub gate: ${adrOk ? 'pass' : 'FAIL'}`)
     fail(`  SecretScan: ${secretOk ? 'pass' : 'FAIL'}`)
     fail(`  Auto mode gate: ${autoModeOk ? 'pass' : 'FAIL'}`)
     fail(`  Manifest gate: ${manifestOk ? 'pass' : 'FAIL'}`)
+    fail(`  Changelog gate: ${changelogOk ? 'pass' : 'FAIL'}`)
     fail(`  Identifier gate: ${identOk ? 'pass' : `FAIL (${hits.length} hits)`}`)
     fail(`  Private-zone gate: ${privZoneOk ? 'pass' : `FAIL (${unlisted.length} unlisted)`}`)
     fail(`  Prose-tip gate: ${proseTipOk ? 'pass' : `FAIL (${flagged.length} flagged)`}`)

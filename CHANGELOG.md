@@ -4,7 +4,15 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
-## [Unreleased]
+## [0.13.2] — 2026-12-23
+
+### Fixed
+- The update check in CI no longer fails when upgrading from 0.13.0. It wrongly treated the updater's own `.secunit/` folder, which 0.13.0 creates when it installs, as a sign that `--check` had written something. Updates themselves were never affected.
+- The release refuses to publish when the changelog has no section for its version. 0.13.1's GitHub Release went out with a placeholder note because of this, and its notes were corrected by hand afterwards.
+
+---
+
+## [0.13.1] — 2026-12-23
 
 ### Fixed
 - The update check now runs on macOS in CI. Releases 0.8.1 to 0.12.0 can't be installed on a Mac, because two broken links in them stop the installer partway. 0.12.1 and later install normally. If an older install stopped partway on your Mac, please open an issue. We haven't tested updating from that half-finished state yet.

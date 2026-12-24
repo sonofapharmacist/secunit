@@ -95,7 +95,14 @@ function checkPatternsIntegrity(sessionId: string | undefined): InspectionResult
 
   // Hash the current PATTERNS.yaml content and compare
   try {
-    if (!existsSync(USER_PATTERNS_PATH)) return ALLOW;
+    // A hash was recorded at session start, so the file existed then. Gone now is the strongest
+    // tamper signal there is, and the loader would silently fall back to the public example.
+    if (!existsSync(USER_PATTERNS_PATH)) {
+      return requireApproval(
+        'PATTERNS.yaml deleted mid-session — security patterns integrity check failed',
+        '[PAI SECURITY] ⚠️ Security patterns file (PATTERNS.yaml) was deleted after session start; the pipeline is running on the example defaults.\n\nThis may indicate a security incident. Proceed only if you removed it yourself.',
+      );
+    }
     const currentHash = createHash('sha256').update(readFileSync(USER_PATTERNS_PATH, 'utf-8')).digest('hex');
     if (currentHash !== record.patternsHash) {
       logSecurityEvent({
@@ -114,7 +121,8 @@ function checkPatternsIntegrity(sessionId: string | undefined): InspectionResult
       );
     }
   } catch {
-    return ALLOW; // Hash comparison failure — degrade gracefully
+    // Fail closed (CLAUDE.md): a check that cannot run is indistinguishable from a bypass.
+    return requireApproval('PATTERNS.yaml integrity check could not run', '[PAI SECURITY] ⚠️ Could not verify the security patterns file against its session-start hash.');
   }
 
   return ALLOW;
@@ -143,9 +151,11 @@ function expandTilde(p: string): string {
   return p.startsWith('~') ? p.replace('~', homedir()) : p;
 }
 
+// Case-insensitive: macOS and Windows disks are case-insensitive by default, so ~/.SSH/id_x opens
+// ~/.ssh/id_x there. On Linux this only also matches case variants of a protected path, which is safe.
 function matchesPathPattern(filePath: string, pattern: string): boolean {
-  const expandedPattern = expandTilde(pattern);
-  const normalizedPath = resolve(expandTilde(filePath));
+  const expandedPattern = expandTilde(pattern).toLowerCase();
+  const normalizedPath = resolve(expandTilde(filePath)).toLowerCase();
 
   if (pattern.includes('*')) {
     let regexStr = expandedPattern
@@ -155,7 +165,7 @@ function matchesPathPattern(filePath: string, pattern: string): boolean {
       .replace(/<<<DOUBLESTAR>>>/g, '.*')
       .replace(/<<<SINGLESTAR>>>/g, '[^/]*');
     try {
-      return new RegExp(`^${regexStr}$`).test(normalizedPath);
+      return new RegExp(`^${regexStr}$`, "i").test(normalizedPath);
     } catch {
       return false;
     }
@@ -210,7 +220,20 @@ function extractPathTokens(command: string): string[] {
   return out;
 }
 
+// zeroAccess only: `cat ../.ssh/id_rsa` from ~/.claude names a key without a leading / or ~.
+// The list is a few exact secrets, so resolving ./ and ../ tokens against the hook cwd (Claude
+// Code runs hooks in the session cwd) adds no false positives the broad alert list would.
+const BASH_RELATIVE_TOKEN = /(?:^|[\s='"@:])(\.\.?\/[^\s'"`;|&()<>]+)/g;
+function extractRelativeTokens(command: string): string[] {
+  return [...command.matchAll(BASH_RELATIVE_TOKEN)].map((m) => resolve(process.cwd(), m[1]));
+}
+
 function inspectBashPaths(command: string, config: PatternsConfig): InspectionResult {
+  for (const tok of extractRelativeTokens(command)) {
+    for (const p of (config.paths.zeroAccess || [])) {
+      if (matchesPathPattern(tok, p)) return deny(`Zero access path in command: ${p}`);
+    }
+  }
   const tokens = extractPathTokens(command);
   if (tokens.length === 0) return ALLOW;
   for (const tok of tokens) {

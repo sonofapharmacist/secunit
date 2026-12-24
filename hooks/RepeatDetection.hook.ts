@@ -54,11 +54,11 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : intersection / union;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   exitIfAutomated('RepeatDetection');
   let input: HookInput;
   try {
-    input = JSON.parse(readFileSync("/dev/stdin", "utf-8"));
+    input = JSON.parse(await Bun.stdin.text());
   } catch {
     // No stdin or invalid JSON — skip silently
     process.exit(0);

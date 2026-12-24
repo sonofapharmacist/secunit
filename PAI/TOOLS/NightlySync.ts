@@ -36,7 +36,15 @@ const REMOTE = 'origin'
 const BRANCH = 'main'
 // Committed only after a deliberate review, never by the nightly job.
 // The push gate is held with its config: an unreviewed edit here could widen or disable the scan.
-const HELD = ['.githooks', '.gitleaks-push.toml', 'settings.json', 'hooks/security', 'hooks/*.hook.ts', 'hooks/*.hook.sh', 'hooks/__tests__', 'PAI/USER/SECURITY']
+// All of hooks/, not just the entry files: the security inspectors import hooks/lib/, and
+// HookCanary's baseline is this repo's HEAD, so any hooks/ path this job commits is a tamper
+// the canary stops reporting the next morning (proven 2026-12-24, ISA harness-verification-gaps).
+// The PAI/TOOLS files are what those inspectors import from outside hooks/ (RulesInspector -> Inference.ts
+// -> the rest). CLAUDE.md is canary-watched but deliberately not held: it's edited too often (ISC-20).
+export const HELD = [
+  '.githooks', '.gitleaks-push.toml', 'settings.json', 'hooks', 'PAI/USER/SECURITY',
+  'PAI/TOOLS/Inference.ts', 'PAI/TOOLS/AgyJail.ts', 'PAI/TOOLS/lib/secrets.ts', 'PAI/TOOLS/lib/tier-inference.ts',
+]
 const EXCLUDE = HELD.map(p => `:!${p}`)
 
 interface GitResult { ok: boolean; out: string }

@@ -28,15 +28,19 @@ const inspector = createPromptInspector();
 async function main(): Promise<void> {
   let input: HookInput;
 
-  let raw: string;
+  let raw = '';
   try {
-    const { readFileSync } = await import('fs');
-    raw = readFileSync('/dev/stdin', 'utf-8');
-  } catch {
-    return; // stdin unavailable — not applicable
-  }
+    // Not readFileSync('/dev/stdin'): Claude Code's hook stdin is a socket, which can't be opened by
+    // path, so that read threw and this hook silently skipped every live call (found 2026-12-24).
+    raw = await Bun.stdin.text();
+  } catch { /* unreadable: handled with empty below */ }
 
-  if (!raw.trim()) return;
+  // Claude Code always sends a payload, so nothing readable means the prompt went unscanned.
+  if (!raw.trim()) {
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit',
+      additionalContext: '[PromptGuard] Scanner received no input — prompt could not be verified.' } }));
+    return;
+  }
 
   try {
     input = JSON.parse(raw);
@@ -51,6 +55,12 @@ async function main(): Promise<void> {
     return;
   }
 
+  // Present but not a string: content we cannot scan, so say so (fail closed).
+  if (input.prompt != null && typeof input.prompt !== 'string') {
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit',
+      additionalContext: '[PromptGuard] Prompt was not a string — content could not be verified.' } }));
+    return;
+  }
   const prompt = input.prompt || '';
   if (prompt.length < 10) return;
 

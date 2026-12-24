@@ -4,10 +4,9 @@
  * Watches for changes to key PAI config files and triggers validation.
  */
 
-import { readFileSync } from "fs";
 import { paiPath } from './lib/paths';
 
-const input = JSON.parse(readFileSync("/dev/stdin", "utf-8"));
+const input = JSON.parse(await Bun.stdin.text());
 const filePath: string = input?.toolInput?.file_path ?? input?.filePath ?? "";
 
 // Key files that should trigger alerts when modified

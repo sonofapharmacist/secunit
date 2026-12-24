@@ -52,8 +52,11 @@ describe('shape', () => {
   test('already-rtk, unknown, multi-line and heredoc commands pass through', () => {
     for (const c of ['rtk git status', 'echo hi', 'git status\ngit log', 'cat <<EOF\nx\nEOF']) expect(run(c)).toBeNull()
   })
-  test('interceptor screenshot --save is moved out of the cwd', () => {
-    expect(rewritten('interceptor screenshot --save')).toBe('mkdir -p /tmp/pai-screenshots && ( cd /tmp/pai-screenshots && interceptor screenshot --save )')
+  test('no rewrite changes the working directory (SecurityPipeline resolves paths against the original cwd)', () => {
+    // The retired interceptor branch wrapped commands in `( cd /tmp/pai-screenshots && … )`, so a
+    // relative path the pipeline judged from ~/.claude ran from somewhere else (2026-12-24).
+    for (const c of ['interceptor screenshot --save a.png; cat ../.ssh/id_x', 'git status', 'ls -la'])
+      expect(rewritten(c) ?? '').not.toContain('cd ')
   })
   test('empty and malformed stdin pass through', () => {
     for (const input of ['', 'not json']) {

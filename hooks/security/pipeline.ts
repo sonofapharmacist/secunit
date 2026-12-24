@@ -113,6 +113,9 @@ export class InspectorPipeline {
     if (typeof ctx.toolInput === 'string') return ctx.toolInput.slice(0, 500);
     const command = ctx.toolInput?.command as string;
     const filePath = ctx.toolInput?.file_path as string;
-    return (command || filePath || JSON.stringify(ctx.toolInput)).slice(0, 500);
+    // JSON.stringify(undefined) is undefined: a payload with no tool_input threw here and
+    // only the hook's outer catch turned it into ask. Keep that ask explicit.
+    const target = (typeof command === 'string' && command) || (typeof filePath === 'string' && filePath) || JSON.stringify(ctx.toolInput) || '';
+    return target.slice(0, 500);
   }
 }

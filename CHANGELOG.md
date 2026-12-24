@@ -4,6 +4,35 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [0.13.3] — 2026-12-24
+
+**Security fix. Please update now.** In every release from 0.8.1 to 0.13.2, secunit's security hooks could not read Claude Code's input on Linux. They checked nothing and gave no sign of it. We haven't tested whether macOS was affected, so update there too.
+
+```bash
+cd ~/.claude/secunit && git pull && bash install.sh
+```
+
+Claude Code sends hooks their input through a socket. Our hooks opened it in a way that only works with a pipe, so the read failed, and they treated a failed read as "allow". Our tests used pipes, so they passed. Claude Code's own permission prompts are separate from these hooks.
+
+To check that yours works after updating, start a new session and ask Claude to run `cat ~/.ssh/id_test`. A secunit hook should block it.
+
+**Expect to notice the difference.** secunit will now block or ask about some commands it used to let through, such as edits to its own security hooks. If you edited a security hook yourself, the updater keeps your copy and tells you. The fix isn't active in that hook until you merge it.
+
+### Security
+- SecurityPipeline, PromptGuard, ContentScanner and SmartApprover now read live input. The other hooks with the same bug are fixed too. A new test runs hooks over a real socket.
+- SecurityPipeline now asks when it gets no input or fails to load. PromptGuard and ContentScanner now warn when they get no input.
+- Injection phrases hidden with zero-width characters, look-alike letters or invisible Unicode tags are now caught.
+- A crafted web page could stall the injection scanner past its time limit and go unscanned. The slow pattern is fixed.
+- Protected paths now match in any letter case, which matters on macOS. Paths you can never read are also caught when a shell command writes them with `./` or `../`.
+- Deleting `PATTERNS.yaml` during a session now triggers a prompt. Before, the hooks fell back to the example rules without saying so.
+- The startup integrity checks now cover every file under `hooks/`, your security rules, and the code the security hooks load from `PAI/TOOLS`.
+
+### Fixed
+- TaskGovernance no longer crashes on bad input or miscounts tasks created in parallel.
+- Web results are scanned once, not twice.
+
+---
+
 ## [0.13.2] — 2026-12-23
 
 ### Fixed

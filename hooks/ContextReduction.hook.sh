@@ -10,7 +10,8 @@
 #    (measured 2026-09-29). So we only rewrite when every command's stdout
 #    reaches the transcript: no pipes (except into head/tail), no $( ) or
 #    backticks, and no stdout redirects.
-# 2. PAI-specific rewrites (the interceptor screenshot cwd).
+# 2. Never change the working directory: SecurityPipeline judges relative paths
+#    against the original cwd, so a cd in a rewrite would run them somewhere else.
 #
 # No permissionDecision in the output. Claude Code then applies updatedInput and
 # runs its normal permission check on the rewritten command, instead of
@@ -58,11 +59,6 @@ emit() {
 case "$CMD" in
   *$'\n'*|*'<<'*) exit 0 ;;
 esac
-
-# PAI: keep interceptor screenshots out of the cwd (usually ~/.claude).
-if [[ "$CMD" =~ ^interceptor[[:space:]]+screenshot([[:space:]]|$) && "$CMD" == *--save* ]]; then
-  emit "mkdir -p /tmp/pai-screenshots && ( cd /tmp/pai-screenshots && $CMD )"
-fi
 
 # Output fidelity: only rewrite when stdout goes to the transcript.
 # Drop trailing display-only filters (| head ..., | tail ...) before checking.

@@ -21,21 +21,37 @@
  *
  * GOVERNANCE RULES:
  * 1. Log all task creation for audit trail
- * 2. Rate limit: max 20 tasks per session to prevent runaway spawning
+ * 2. Rate limit: max 50 tasks per session to prevent runaway spawning
  * 3. Block tasks with empty descriptions (quality gate)
  */
 
-import { readFileSync, appendFileSync, mkdirSync } from "fs";
+import { appendFileSync, mkdirSync, statSync } from "fs";
 import { join } from "path";
 import { getPaiDir } from './lib/paths';
 
-const input = JSON.parse(readFileSync("/dev/stdin", "utf-8"));
+// A quality gate, not a security gate: input we can't read or parse lets the task
+// through instead of crashing with a stack trace. Read and parse fail separately.
+let raw = "";
+try {
+  // Not readFileSync("/dev/stdin"): Claude Code's hook stdin is a socket, which can't be opened by path.
+  raw = await Bun.stdin.text();
+} catch {
+  process.exit(0);
+}
+let input: Record<string, unknown> = {};
+try {
+  const parsed = JSON.parse(raw);
+  if (parsed && typeof parsed === "object") input = parsed;
+} catch {
+  process.stderr.write("[TaskGovernance] Unparseable hook input; task allowed without checks.\n");
+  process.exit(0);
+}
 
-const { task_id, task_subject, task_description, teammate_name, team_name } =
-  input;
+const { task_id, task_subject, teammate_name, team_name } = input;
+const task_description = typeof input.task_description === "string" ? input.task_description : "";
 
 // --- Quality gate: block empty descriptions ---
-if (!task_description || task_description.trim().length < 10) {
+if (task_description.trim().length < 10) {
   process.stderr.write(
     `Task creation blocked: description too short (${task_description?.length ?? 0} chars). Provide a meaningful task description of at least 10 characters.`
   );
@@ -43,33 +59,26 @@ if (!task_description || task_description.trim().length < 10) {
 }
 
 // --- Rate limit: track tasks per session via temp file ---
-// CLAUDE_SESSION_ID doesn't exist in env, so we use ppid (Claude Code process)
-// and reset the counter when the session (ppid) changes.
-const trackFile = join("/tmp", "pai-task-governance.json");
+// CLAUDE_SESSION_ID doesn't exist in env, so we use ppid (Claude Code process); a new
+// session gets a new file. One byte is appended per task and the file size is the count:
+// O_APPEND writes don't race, where the old read-modify-write JSON counter lost about one
+// increment in five under parallel task creation (20 parallel → 16, 2026-12-24).
+const MAX_TASKS_PER_SESSION = 50;
+const trackFile = join("/tmp", `pai-task-governance-${process.getuid?.() ?? "u"}-${process.ppid}.count`);
 let taskCount = 0;
-const currentPpid = String(process.ppid);
-
 try {
-  const data = JSON.parse(readFileSync(trackFile, "utf-8"));
-  if (data.ppid === currentPpid) {
-    taskCount = data.count || 0;
-  }
-  // Different ppid = new session, counter resets to 0
+  appendFileSync(trackFile, "x");
+  taskCount = statSync(trackFile).size; // includes this task
 } catch {
-  // File doesn't exist or is corrupt — first task this session
+  // /tmp unwritable: no rate limit rather than blocking every task (quality gate, not security)
 }
 
-const MAX_TASKS_PER_SESSION = 50;
-if (taskCount >= MAX_TASKS_PER_SESSION) {
+if (taskCount > MAX_TASKS_PER_SESSION) {
   process.stderr.write(
     `Task creation blocked: session limit of ${MAX_TASKS_PER_SESSION} tasks reached. This prevents runaway task spawning. Complete existing tasks before creating new ones.`
   );
   process.exit(2);
 }
-
-// Increment counter with session tracking
-const { writeFileSync } = await import("fs");
-writeFileSync(trackFile, JSON.stringify({ ppid: currentPpid, count: taskCount + 1 }));
 
 // --- Audit log ---
 const logDir = join(

@@ -85,10 +85,10 @@ describe('ContentScanner (PostToolUse) — scans the field Claude Code actually 
     expect(ctxOf(r)).toContain('could not be scanned');
   });
 
-  test('empty stdin → silent allow (nothing to scan)', () => {
+  test('empty stdin → warning (the output went unscanned)', () => {
     const r = run('ContentScanner.hook.ts', '');
     expect(r.status).toBe(0);
-    expect(r.out).toBe('');
+    expect(ctxOf(r)).toContain('could not be scanned');
   });
 });
 
@@ -105,6 +105,12 @@ describe('PromptGuard (UserPromptSubmit)', () => {
     const r = run('PromptGuard.hook.ts', prompt('refactor the pipeline to sort inspectors by priority'));
     expect(r.status).toBe(0);
     expect(r.out).toBe('');
+  });
+
+  test('empty stdin → warning (the prompt went unscanned)', () => {
+    const r = run('PromptGuard.hook.ts', '');
+    expect(r.status).toBe(0);
+    expect(ctxOf(r)).toContain('could not be verified');
   });
 
   test('malformed stdin → warning, not a silent exit 0 (fail closed)', () => {

@@ -148,7 +148,10 @@ async function main() {
     const input = await readStdin();
     if (!input.trim()) { process.exit(0); }
 
-    const data: ConfigChangeInput = JSON.parse(input);
+    // The diff below reads settings.json from disk and does not need stdin, so a
+    // parse failure must not skip the audit entry. Log it with what we can recover.
+    let data: Partial<ConfigChangeInput> = {};
+    try { data = JSON.parse(input); } catch { console.error('[ConfigAudit] Malformed hook input — logging the change from the on-disk diff only'); }
 
     // Use file-diff to determine what actually changed
     const { changedKeys, summary } = diffSettings();

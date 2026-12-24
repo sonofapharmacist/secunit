@@ -27,11 +27,12 @@ const HOME = process.env.HOME ?? "";
 const CLAUDE_DIR = `${HOME}/.claude`;
 
 /**
- * Files whose changes must stay visible until GP commits them by hand. The 02:00 cron's `git add -A`
- * excludes exactly these paths (SDR-security-pipeline F3), so tampering can't be laundered into a commit
- * overnight. Keep this list and the crontab pathspec in sync.
+ * Files whose changes must stay visible until GP commits them by hand. NightlySync's HELD list keeps the
+ * same paths out of the 02:00 commit (SDR-security-pipeline F3), so tampering can't be laundered overnight.
+ * All of hooks/: the old `hooks/*.hook.ts` glob missed .sh hooks and hooks/lib. The PAI/TOOLS files are what
+ * the security inspectors import from outside hooks/. Keep this list and HELD in sync.
  */
-export const SECURITY_PATHS = ["settings.json", "hooks/security", "hooks/*.hook.ts", "PAI/USER/SECURITY"];
+export const SECURITY_PATHS = ["settings.json", "hooks", "PAI/USER/SECURITY", "PAI/TOOLS/Inference.ts", "PAI/TOOLS/AgyJail.ts", "PAI/TOOLS/lib/secrets.ts", "PAI/TOOLS/lib/tier-inference.ts"];
 
 /**
  * Credential env var names that shouldn't be in a session. Exempt: Claude Code's own CLAUDE_CODE_* tokens, and the

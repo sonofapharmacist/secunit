@@ -95,7 +95,7 @@ SmartApprover only runs when Claude Code would otherwise ask, so it never overri
 | PreToolUse | outbound connector tools (explicit list) | `SecurityPipeline.hook.ts` |
 | PreToolUse | Skill, Agent | Pulse `/hooks/skill-guard`, `/hooks/agent-guard` (routing aids; fail-open, not security controls) |
 | PermissionRequest | Write, Edit, MultiEdit, Bash | `SmartApprover.hook.ts` |
-| PostToolUse | `*` (and WebFetch/WebSearch) | `ContentScanner.hook.ts` |
+| PostToolUse | WebFetch, WebSearch (sync); every other tool (async) | `ContentScanner.hook.ts` |
 | ConfigChange | `*` | `ConfigAudit.hook.ts` |
 
 **Connector permissions:** read-only connector tools are listed one by one in `permissions.allow`. Outbound tools are listed in `permissions.ask`. Don't put connector wildcards (`mcp__<server>__*`) in `allow`.

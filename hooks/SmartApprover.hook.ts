@@ -109,10 +109,11 @@ async function classifyReadWrite(toolName: string, toolInput: Record<string, unk
 // ── Main ──
 
 async function main(): Promise<void> {
-  const { readFileSync } = await import('fs');
   let rawText: string;
   try {
-    rawText = readFileSync('/dev/stdin', 'utf-8');
+    // Not readFileSync('/dev/stdin'): Claude Code's hook stdin is a socket, which can't be opened by
+    // path, so that read threw and this hook silently skipped every live call (found 2026-12-24).
+    rawText = await Bun.stdin.text();
   } catch {
     return;
   }

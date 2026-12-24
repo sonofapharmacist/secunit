@@ -10,27 +10,32 @@
  */
 
 import type { InspectionContext } from './security/types';
-import { InspectorPipeline } from './security/pipeline';
-import { createPatternInspector } from './security/inspectors/PatternInspector';
-import { createEgressInspector } from './security/inspectors/EgressInspector';
-import { createRulesInspector } from './security/inspectors/RulesInspector';
-import { createCanaryInspector, flushCanaryAlerts, pulseCanaryNotifier } from './security/inspectors/CanaryInspector';
-import { createOutboundConnectorInspector } from './security/inspectors/OutboundConnectorInspector';
-import { logSecurityEvent } from './security/logger';
+// Runtime modules load inside main(), not at import time: a throw while loading any of them (or
+// anything they import, e.g. PAI/TOOLS/Inference.ts) used to crash this hook with exit 1, which
+// Claude Code treats as a non-blocking error, so the tool ran unchecked (2026-12-24, HOME unset).
+async function loadPipeline() {
+  const [{ InspectorPipeline }, { createPatternInspector }, { createEgressInspector }, { createRulesInspector },
+    { createCanaryInspector, flushCanaryAlerts, pulseCanaryNotifier }, { createOutboundConnectorInspector }, { logSecurityEvent }] =
+    await Promise.all([
+      import('./security/pipeline'), import('./security/inspectors/PatternInspector'), import('./security/inspectors/EgressInspector'),
+      import('./security/inspectors/RulesInspector'), import('./security/inspectors/CanaryInspector'),
+      import('./security/inspectors/OutboundConnectorInspector'), import('./security/logger'),
+    ]);
+  const pipeline = new InspectorPipeline([
+    createCanaryInspector(pulseCanaryNotifier),
+    createPatternInspector(),
+    createEgressInspector(),
+    createOutboundConnectorInspector(), // SDR-security-pipeline F2
+    createRulesInspector(),
+  ]);
+  return { pipeline, flushCanaryAlerts, logSecurityEvent };
+}
 
 interface HookInput {
   session_id: string;
   tool_name: string;
   tool_input: Record<string, unknown> | string;
 }
-
-const pipeline = new InspectorPipeline([
-  createCanaryInspector(pulseCanaryNotifier),
-  createPatternInspector(),
-  createEgressInspector(),
-  createOutboundConnectorInspector(), // SDR-security-pipeline F2
-  createRulesInspector(),
-]);
 
 function emitAsk(reason: string): void {
   console.log(JSON.stringify({
@@ -45,15 +50,19 @@ function emitAsk(reason: string): void {
 async function main(): Promise<void> {
   let input: HookInput;
 
-  let raw: string;
+  let raw = '';
   try {
-    const { readFileSync } = await import('fs');
-    raw = readFileSync('/dev/stdin', 'utf-8');
-  } catch {
-    return; // stdin unavailable — hook not applicable to this call
-  }
+    // Not readFileSync('/dev/stdin'): Claude Code's hook stdin is a socket, which can't be opened by
+    // path, so that read threw and this hook silently skipped every live call (found 2026-12-24).
+    raw = await Bun.stdin.text();
+  } catch { /* unreadable: handled with empty below */ }
 
-  if (!raw.trim()) return; // Empty stdin — allow
+  // Claude Code always sends a payload, so nothing readable means nothing was checked. Closed and
+  // empty stdin look the same here. Allowing it silently is what hid the socket bug.
+  if (!raw.trim()) {
+    emitAsk('Security pipeline received no input — cannot verify tool call safety');
+    return;
+  }
 
   try {
     input = JSON.parse(raw);
@@ -62,6 +71,15 @@ async function main(): Promise<void> {
     emitAsk('Security pipeline received malformed input — cannot verify tool call safety');
     return;
   }
+
+  let loaded: Awaited<ReturnType<typeof loadPipeline>>;
+  try {
+    loaded = await loadPipeline();
+  } catch {
+    emitAsk('Security pipeline failed to load — cannot verify tool call safety');
+    return;
+  }
+  const { pipeline, flushCanaryAlerts, logSecurityEvent } = loaded;
 
   const ctx: InspectionContext = {
     sessionId: input.session_id,

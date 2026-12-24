@@ -24,8 +24,11 @@
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, copyFileSync, chmodSync, statSync, utimesSync, renameSync } from "fs";
 import { join, dirname, basename } from "path";
+import { homedir } from "os";
 
-const HOME = process.env.HOME!;
+// homedir() when HOME is unset: this module loads inside the security pipeline (via Inference.ts),
+// and a throw at import time there crashes the hook open instead of failing closed (2026-12-24).
+const HOME = process.env.HOME || homedir();
 // uid mode: once PAI/TOOLS/agy-egress-lockdown.sh has run as root, the jail
 // runs as system user `agy` via `sudo -n -u agy <WRAPPER>`, and nftables rejects that uid's
 // traffic to loopback/LAN/Tailscale. The wrapper's presence switches the mode on; after that

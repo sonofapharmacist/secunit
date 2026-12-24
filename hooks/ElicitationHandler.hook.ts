@@ -10,7 +10,7 @@
  * For unknown patterns, it passes through to show the interactive dialog.
  */
 
-import { existsSync, mkdirSync, appendFileSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, appendFileSync } from 'fs';
 import { paiPath } from './lib/paths';
 import { getISOTimestamp, getPSTDate, getYearMonth } from './lib/time';
 
@@ -20,10 +20,10 @@ interface ElicitationInput {
   elicitation_message?: string;
 }
 
-function main() {
+async function main() {
   let input: ElicitationInput;
   try {
-    input = JSON.parse(readFileSync('/dev/stdin', 'utf-8'));
+    input = JSON.parse(await Bun.stdin.text());
   } catch {
     process.exit(0);
   }

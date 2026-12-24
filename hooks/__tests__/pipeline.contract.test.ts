@@ -6,7 +6,7 @@
  *   deny   → exit 2, stderr contains reason
  *   require_approval → exit 0, stdout is JSON with permissionDecision field
  *   malformed stdin  → exit 0, stdout is JSON with permissionDecision: "ask"
- *   empty stdin      → exit 0, no stdout
+ *   empty stdin      → exit 0, stdout is JSON with permissionDecision: "ask"
  *
  * NOTE: These are subprocess tests — spawns the actual hook binary. PatternInspector
  * loads the real PATTERNS.yaml; RulesInspector short-circuits (no SECURITY_RULES.md).
@@ -59,10 +59,10 @@ describe('SecurityPipeline contract', () => {
     expect(parsed.hookSpecificOutput?.permissionDecision).toBe('ask');
   });
 
-  test('empty stdin → exit 0, no output', () => {
-    const { stdout, stderr, status } = runHook('');
+  test('empty stdin → ask (nothing was checked)', () => {
+    const { stdout, status } = runHook('');
     expect(status).toBe(0);
-    expect(stdout.trim()).toBe('');
+    expect(JSON.parse(stdout).hookSpecificOutput?.permissionDecision).toBe('ask');
   });
 
   test('confirmAccess path → exit 0, stdout JSON with permissionDecision: ask', () => {

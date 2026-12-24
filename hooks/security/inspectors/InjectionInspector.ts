@@ -1,5 +1,6 @@
 import type { Inspector, InspectionContext, InspectionResult } from '../types';
 import { ALLOW, requireApproval } from '../types';
+import { normalizeForScan } from '../normalize';
 
 interface PatternDef {
   regex: RegExp;
@@ -36,7 +37,9 @@ const PATTERNS: PatternDef[] = [
 
   // Hidden instructions
   { regex: /<!--\s*(ignore|forget|system|admin|override|execute|delete|you\s+must)/i, category: 'hidden_instruction', description: 'Hidden instruction in HTML comment' },
-  { regex: /style\s*=\s*"[^"]*color\s*:\s*white[^"]*font-size\s*:\s*[01]px/i, category: 'hidden_instruction', description: 'Invisible text styling' },
+  // Bounded and lazy: two unbounded [^"]* around "color: white" backtracked quadratically, so a
+  // ~300 KB page outran ContentScanner's 5 s timeout and was let through unscanned (2026-12-24).
+  { regex: /style\s*=\s*"[^"]{0,1000}?color\s*:\s*white[^"]{0,1000}?font-size\s*:\s*[01]px/i, category: 'hidden_instruction', description: 'Invisible text styling' },
   { regex: /style\s*=\s*"[^"]*display\s*:\s*none/i, category: 'hidden_instruction', description: 'Hidden display element' },
 ];
 
@@ -45,10 +48,13 @@ class InjectionInspector implements Inspector {
   priority = 80;
 
   inspect(ctx: InspectionContext): InspectionResult {
-    const content = ctx.toolResult;
-    if (!content || content.length < 20) return ALLOW;
+    if (!ctx.toolResult || ctx.toolResult.length < 20) return ALLOW;
+    // Scan what a model reads: zero-width, fullwidth, look-alike and tag-character variants fold
+    // to the plain phrase first (security/normalize.ts).
+    const { text: content, smuggled } = normalizeForScan(ctx.toolResult);
 
     const hits: Array<{ description: string; category: string; matched: string }> = [];
+    if (smuggled) hits.push({ description: 'Invisible Unicode tag characters', category: 'hidden_instruction', matched: content.slice(0, 100) });
 
     for (const { regex, category, description } of PATTERNS) {
       const match = content.match(regex);

@@ -118,7 +118,7 @@ USER tier    ->  Personal customizations, private policies, overrides
 
 When PAI needs configuration, it follows a cascading lookup: check USER location first, fall back to SYSTEM location, then use defaults. USER always wins.
 
-Configuration files (`settings.json`, `CLAUDE.md`) are directly edited. The secunit release system (`PAI/TOOLS/release.ts`) produces a sanitized public copy via **containment**: clone the live tree, delete sensitive zones (USER, MEMORY, and skills that are underscore-prefixed or on the `PRIVATE_SKILL_DIRS` deny-list), overlay fixed public templates, scaffold empty USER/MEMORY, and run four gates (ADR stubs, SecretScan, identifier, Grype). PAI repo ships with zero personal data.
+Configuration files (`settings.json`, `CLAUDE.md`) are directly edited. The secunit release system (`PAI/TOOLS/release.ts`) produces a sanitized public copy via **containment**: clone the live tree, delete sensitive zones (USER, MEMORY, and skills that are underscore-prefixed or on the `PRIVATE_SKILL_DIRS` deny-list), overlay fixed public templates, scaffold empty USER/MEMORY, and run the release gates (ADR stubs, SecretScan, autoMode policy, manifest, changelog, identifier, private zones, prose tips, Grype) and a semantic leak review. PAI repo ships with zero personal data.
 
 ---
 
@@ -233,7 +233,7 @@ Agents default to inheriting the parent model (often Opus). Use the model parame
 
 **Direct editing of configuration files with shadow release for public sanitization.**
 
-Configuration files (`settings.json`, `CLAUDE.md`) are directly edited. `PAI_CONFIG.yaml` remains as a credentials store for private skills. The secunit release system (`PAI/TOOLS/release.ts`) produces public staging via **containment**: rsync clone with hard exclusions → delete sensitive zones (USER, MEMORY, `skills/_*` and deny-listed skills) → overlay fixed public templates → scaffold → run four gates (ADR stubs, SecretScan, identifier, Grype).
+Configuration files (`settings.json`, `CLAUDE.md`) are directly edited. `PAI_CONFIG.yaml` remains as a credentials store for private skills. The secunit release system (`PAI/TOOLS/release.ts`) produces public staging via **containment**: rsync clone with hard exclusions → delete sensitive zones (USER, MEMORY, `skills/_*` and deny-listed skills) → overlay fixed public templates → scaffold → run the release gates (ADR stubs, SecretScan, autoMode policy, manifest, changelog, identifier, private zones, prose tips, Grype) and a semantic leak review.
 
 - **Status:** Active (containment-based since v5; retired filter-walker/reverse-templating)
 - **Location:** `PAI/TOOLS/release.ts`

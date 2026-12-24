@@ -9,7 +9,7 @@
  * a desktop notification so {{PRINCIPAL_NAME}} knows the session hit an error.
  */
 
-import { existsSync, mkdirSync, appendFileSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, appendFileSync } from 'fs';
 import { paiPath } from './lib/paths';
 import { getISOTimestamp, getPSTDate, getYearMonth } from './lib/time';
 
@@ -22,7 +22,7 @@ interface StopFailureInput {
 async function main() {
   let input: StopFailureInput;
   try {
-    input = JSON.parse(readFileSync('/dev/stdin', 'utf-8'));
+    input = JSON.parse(await Bun.stdin.text());
   } catch {
     process.exit(0);
   }

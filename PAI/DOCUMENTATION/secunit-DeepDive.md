@@ -84,8 +84,8 @@ leaving `observe` until it has a Goal, at least one criterion, and an `Anti:` cr
 **PhaseTransitionGuard** (under Algorithm v8, refuses `phase: complete` while any passed criterion lacks quoted verification evidence, rather than enforcing phase ordering).
 
 **Output gates (PostToolUse).** External content gets its own inspector: `ContentScanner.hook.ts`
-runs InjectionInspector on every tool's output (registered matcherless, so the WebFetch and WebSearch matchers are redundant) before it lands in the conversation.
-Tool output is screened for prompt injection attempts on the way in. All tool I/O passes through
+runs InjectionInspector on every tool's output and adds a warning when it finds an injection attempt. WebFetch and WebSearch are scanned
+synchronously, so the warning arrives with the page. Everything else is scanned by an async entry. All tool I/O passes through
 `ToolActivityTracker` asynchronously; every call and result logged to `MEMORY/OBSERVABILITY/`.
 
 **Stop gate.** `DocIntegrity.hook.ts` fires before the final response goes out, running
@@ -118,9 +118,10 @@ crafted tool arguments, instruction override attempts — not through network en
 Top 10 mostly doesn't apply; the relevant frameworks are the OWASP LLM Top 10 and the 2026
 Five Eyes agentic AI guidance (sandbox isolation, agent RBAC, HITL gates). The security
 architecture maps onto both. Two known trade-offs: Bash inspection is blocklist-based because
-a complete allowlist for shell commands isn't feasible, and the hook code itself isn't
-integrity-checked (modifying a hook requires prior filesystem access, which is a higher-order
-breach than the injection attacks the system is designed to catch). PostToolUse hooks warn
+a complete allowlist for shell commands isn't feasible, and altered hook code is reported, not
+blocked: at session start, HookCanary compares the hooks with the repo's last commit and flags
+differences (modifying a hook requires prior filesystem access, which is a higher-order breach
+than the injection attacks the system is designed to catch). PostToolUse hooks warn
 rather than block — Claude Code's API doesn't support blocking after content lands in context.
 
 ---

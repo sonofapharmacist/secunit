@@ -9,7 +9,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join, relative } from 'path'
 
 const SANDBOX = mkdtempSync(join(tmpdir(), 'nightly-sync-held-'))
 // sync() reads PAI_SYNC_ROOT once, when the module is loaded, so the repo path has to be fixed
@@ -147,3 +147,50 @@ test('a run whose only change is held commits and pushes nothing', async () => {
   expect(gitTrimmed(ORIGIN, 'rev-parse', 'main')).toBe(base)
   expect(gitLine(ROOT, 'status', '--short', '--', 'settings.json')).toBe(' M settings.json')
 }, 60_000)
+test('a change under hooks/lib/ is held, not laundered into the canary baseline', async () => {
+  const base = freshRepo()
+  mkdirSync(join(ROOT, 'hooks', 'lib'), { recursive: true })
+  write('hooks/lib/paths.ts', 'export const x = 1\n')
+  git(ROOT, 'add', '-A'); git(ROOT, 'commit', '-qm', 'lib'); git(ROOT, 'push', '-q', 'origin', 'main')
+  const libBase = gitTrimmed(ROOT, 'rev-parse', 'HEAD')
+  process.env.PAI_SYNC_ROOT = ROOT
+  const { sync } = await import('./NightlySync')
+
+  write('notes/a.md', 'a, edited\n')
+  write('hooks/lib/paths.ts', 'export const x = 1\n// tampered\n')
+  expect(await sync()).toBeNull()
+
+  expect(pushedSince(libBase)).toEqual(['notes/a.md'])
+  expect(gitTrimmed(ORIGIN, 'show', 'HEAD:hooks/lib/paths.ts')).toBe('export const x = 1')
+  expect(gitLine(ROOT, 'status', '--short', '--', 'hooks/lib/paths.ts')).toBe(' M hooks/lib/paths.ts')
+  expect(base).toBeTruthy()
+}, 60_000)
+
+test('HELD covers everything HookCanary watches under hooks/ and settings.json', async () => {
+  const { HELD: held } = await import('./NightlySync')
+  const canary = readFileSync(join(import.meta.dir, '..', '..', 'hooks', 'HookCanary.hook.ts'), 'utf-8')
+  const watched = JSON.parse((canary.match(/CANARY_PATHS\s*=\s*(\[[^\]]*\])/)?.[1] ?? '[]').replace(/'/g, '"')) as string[]
+  expect(watched.length).toBeGreaterThan(0)
+  for (const p of watched.filter(p => p.startsWith('hooks') || p === 'settings.json'))
+    expect(held.some((h: string) => p.replace(/\/$/, '') === h || p.startsWith(`${h}/`))).toBe(true)
+})
+
+test('HELD covers every file the security hooks import, including those outside hooks/', async () => {
+  const { HELD: held } = await import('./NightlySync')
+  const root = join(import.meta.dir, '..', '..')
+  const transpiler = new Bun.Transpiler({ loader: 'ts' })
+  const queue = ['SecurityPipeline', 'ContentScanner', 'SmartApprover', 'PromptGuard', 'CanarySession', 'HookCanary', 'SettingsIntegrityCheck', 'ConfigAudit']
+    .map(n => join(root, 'hooks', `${n}.hook.ts`))
+  const seen = new Set(queue)
+  while (queue.length > 0) {
+    const file = queue.pop()!
+    for (const { path } of transpiler.scanImports(readFileSync(file, 'utf-8').replace(/^#!.*/, ''))) {
+      if (!path.startsWith('.')) continue
+      const target = Bun.resolveSync(path, dirname(file))
+      if (!seen.has(target)) { seen.add(target); queue.push(target) }
+    }
+  }
+  const files = [...seen].map(f => relative(root, f))
+  expect(files).toContain('PAI/TOOLS/Inference.ts') // the walk really leaves hooks/
+  expect(files.filter(f => !held.some(h => f === h || f.startsWith(`${h}/`)))).toEqual([])
+})

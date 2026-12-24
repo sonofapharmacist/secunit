@@ -22,6 +22,9 @@ export const OUTBOUND: Record<string, string[]> = {
 
 export function isOutbound(toolName: string): boolean {
   // Case-insensitive: a server that renames Send_Message must not slip past (settings.json ask rules are exact).
+  // Wrong-typed tool_name: return to the pipeline instead of throwing, so the
+  // fail-closed outcome does not depend on the catch block.
+  if (typeof toolName !== 'string') return true;
   const t = toolName.toLowerCase();
   for (const [prefix, names] of Object.entries(OUTBOUND)) {
     const pre = prefix.toLowerCase();

@@ -21,11 +21,11 @@ interface HookInput {
   tool_result?: unknown;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   let input: HookInput;
 
   try {
-    const raw = readFileSync('/dev/stdin', 'utf-8');
+    const raw = await Bun.stdin.text();
     if (!raw.trim()) return;
     input = JSON.parse(raw) as HookInput;
   } catch {
@@ -68,7 +68,7 @@ function main(): void {
 }
 
 try {
-  main();
+  await main();
 } catch (err) {
   console.error('LastUpdatedSync: unexpected error:', err);
 }

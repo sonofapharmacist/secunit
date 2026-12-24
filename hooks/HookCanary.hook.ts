@@ -14,7 +14,11 @@ import { appendFileSync, mkdirSync } from 'fs';
 import { dirname, join } from 'path';
 
 const PAI_DIR = join(process.env.HOME!, '.claude');
-const CANARY_PATHS = ['hooks/', 'settings.json', 'CLAUDE.md'];
+// PAI/USER/SECURITY holds PATTERNS.yaml, the policy every path rule reads; deleting it silently
+// drops the pipeline to the public example (2026-12-24).
+// The PAI/TOOLS files are what the security inspectors import from outside hooks/ (RulesInspector ->
+// Inference.ts -> the rest). NightlySync's HELD lists the same four.
+const CANARY_PATHS = ['hooks/', 'settings.json', 'CLAUDE.md', 'PAI/USER/SECURITY/', 'PAI/TOOLS/Inference.ts', 'PAI/TOOLS/AgyJail.ts', 'PAI/TOOLS/lib/secrets.ts', 'PAI/TOOLS/lib/tier-inference.ts'];
 const SECURITY_LOG = join(PAI_DIR, 'PAI/MEMORY/OBSERVABILITY/security-events.jsonl');
 const PULSE_URL = 'http://localhost:31337/notify';
 

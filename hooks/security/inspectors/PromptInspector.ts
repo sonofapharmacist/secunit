@@ -10,6 +10,7 @@
 
 import type { Inspector, InspectionContext, InspectionResult } from '../types';
 import { ALLOW, alert, deny } from '../types';
+import { normalizeForScan } from '../normalize';
 
 interface PatternDef {
   regex: RegExp;
@@ -73,8 +74,9 @@ class PromptInspector implements Inspector {
   priority = 95;
 
   inspect(ctx: InspectionContext): InspectionResult {
-    const prompt = ctx.prompt;
-    if (!prompt || prompt.length < 10) return ALLOW;
+    if (!ctx.prompt || ctx.prompt.length < 10) return ALLOW;
+    // Match what a model reads, not raw code points (security/normalize.ts).
+    const prompt = normalizeForScan(ctx.prompt).text;
 
     const hits: Array<{ description: string; category: string; severity: string }> = [];
 

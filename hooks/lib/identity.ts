@@ -41,7 +41,7 @@ export interface Principal {
 
 export interface ObservabilityTarget {
   name: string;
-  type: 'http' | 'cloudflare-kv';
+  type: 'http';
   url?: string;
   headers?: Record<string, string>;
 }

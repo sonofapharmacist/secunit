@@ -185,7 +185,7 @@ hand off to team
 ## FAQ
 
 **Q: What if I don't use Portkey?**
-A: Nothing breaks. PAI's observability is pluggable. Drop the Portkey target from settings.json; local HTTP and Cloudflare KV continue to work.
+A: Nothing breaks. PAI's observability is pluggable. Drop the Portkey target from settings.json; the local HTTP target continues to work.
 
 **Q: Can I use Portkey's self-hosted gateway?**
 A: Yes. Update the URL in settings.json from `https://api.portkey.ai/v1` to your self-hosted endpoint. Auth headers stay the same.

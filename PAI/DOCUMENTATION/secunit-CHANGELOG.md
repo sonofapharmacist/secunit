@@ -4,6 +4,44 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [0.13.4] — 2026-12-24
+
+**Security fix. Please update, especially if you installed 0.13.3.**
+
+```bash
+cd ~/.claude/secunit && git pull && bash install.sh
+```
+
+Then restart any open Claude Code sessions, and do the key check below.
+
+### Security
+- **SmartApprover no longer answers permission prompts for you.** 0.13.3 let it read live input again, and its rules turned out to be far too loose. It approved any shell command that mentioned `~/.claude/`, edits to `settings.json`, and commands that start like a read but write or delete, such as `find … -delete`. Updating unregisters it, and Claude Code asks you again. SecurityPipeline's outright blocks still worked in 0.13.3.
+- **Tool logs and failure captures now mask credentials.** Until now, a key that appeared in a tool call could be saved there in plain text. Masking works by pattern, so an unusual key format can still get through.
+- The Cloudflare KV sender is gone. It only ran if you had set up Cloudflare credentials for it. The local Pulse dashboard works as before.
+
+### Check your old logs for keys
+Updating doesn't clean logs you already have. Look in these for API keys, tokens and passwords:
+
+- `~/.claude/PAI/MEMORY/OBSERVABILITY/tool-activity.jsonl`
+- `~/.claude/PAI/MEMORY/OBSERVABILITY/tool-failures.jsonl`
+- `~/.claude/PAI/MEMORY/LEARNING/FAILURES/`
+
+If you find one, rotate it with its provider first, then delete it from the file. If you have TruffleHog installed, this searches all of them:
+
+```bash
+bun ~/.claude/PAI/TOOLS/SecretScan.ts ~/.claude/PAI/MEMORY
+```
+
+If you had set up the Cloudflare KV sender, check what it stored there too.
+
+### Added
+- `SecretScan.ts <folder> --notify`, for scheduled scans. It sends a Pulse alert when it finds a working key outside the usual credential files, or when the scan fails. It never prints the key.
+
+### Fixed
+- The Linux portability check now looks at every part of a path, not only the first.
+
+---
+
 ## [0.13.3] — 2026-12-24
 
 **Security fix. Please update now.** In every release from 0.8.1 to 0.13.2, secunit's security hooks could not read Claude Code's input on Linux. They checked nothing and gave no sign of it. We haven't tested whether macOS was affected, so update there too.

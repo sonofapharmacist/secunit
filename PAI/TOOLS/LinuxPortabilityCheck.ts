@@ -55,7 +55,11 @@ const SKIP_LIST = [
 const KNOWN_ACCEPTABLE = [
   "hooks/lib/tab-setter.ts",
   "PAI/PULSE/lib.ts",
+  "rm(join(pai, 'Pulse'",             // release.ts deletes the stray mixed-case copy on purpose
 ];
+
+// These trees have their own TitleCase subfolders (DOCUMENTATION/Memory, TEMPLATES/User).
+const TITLECASE_PARENTS = /['"](?:[^'"]*\/)?(?:DOCUMENTATION|TEMPLATES)['"]\s*,\s*$/;
 
 // ── Scan targets ──
 const SCAN_PATHS = ["hooks/", "PAI/TOOLS/", "PAI/PULSE/"];
@@ -120,7 +124,8 @@ const issues: Issue[] = [];
 // role names that use these words but aren't filesystem paths.
 for (const { wrong, correct } of PAI_DIRS) {
   // Match: join(..., "Tools", ...) or paiDir + '/Tools' or join(x, "Tools/")
-  const pattern = `(join\\(|path\\.join\\(|\\+ ?"/?)[^"']*"${wrong}(/[^"']*)?"`;
+  // Any earlier arguments and either quote style: join(HOME, '.claude', 'PAI', 'Tools').
+  const pattern = `(join\\(|resolve\\(|\\+ ?["']/?).*["']/?${wrong}(/[^"']*)?["']`;
   const matches = rg(pattern, SCAN_PATHS).filter(l => !isSkipped(l));
 
   for (const line of matches) {
@@ -129,6 +134,8 @@ for (const { wrong, correct } of PAI_DIRS) {
     if (parsed.snippet.startsWith("//") || parsed.snippet.startsWith("*")) continue;
     // Skip the check tool itself (it has the mapping table)
     if (parsed.file.includes("LinuxPortabilityCheck")) continue;
+    const at = parsed.snippet.search(new RegExp(`["']/?${wrong}(/[^"']*)?["']`));
+    if (at >= 0 && TITLECASE_PARENTS.test(parsed.snippet.slice(0, at))) continue;
     issues.push({
       type: "case-mismatch",
       file: parsed.file,

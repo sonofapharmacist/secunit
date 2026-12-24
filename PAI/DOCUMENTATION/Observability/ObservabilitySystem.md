@@ -9,26 +9,29 @@ Single-source, multi-destination event pipeline for PAI tool activity, subagent 
 ```
 JSONL Sources (local disk)          settings.json
   ├─ tool-activity.jsonl (100)   ──→  observability.targets[]
-  ├─ tool-failures.jsonl (50)         ├─ { type: "cloudflare-kv", name: "production" }
-  ├─ voice-events.jsonl (50, frozen)  ├─ { type: "http", name: "local", url: "..." }
-  └─ subagent-events.jsonl (50)       └─ ... (0-N targets)
+  ├─ tool-failures.jsonl (50)         ├─ { type: "http", name: "local", url: "..." }
+  ├─ voice-events.jsonl (50, frozen)  └─ ... (0-N targets)
+  └─ subagent-events.jsonl (50)
           │                                    │
           ▼                                    ▼
    collectEvents()  ───────────────→  pushEventsToTargets()
    (observability-transport.ts)       (fan-out to all targets)
-          │                                    │
-          ▼                                    ▼
-   Pulse (Observability/observability.ts) CF KV (sync:events)
-   localhost:31337                 └─→ Worker /api/events/recent
-   └─→ /api/events/recent              └─→ admin.example.com
+                                               │
+                                               ▼
+                       Pulse (Observability/observability.ts), localhost:31337
 ```
+
+> **These events contain shell commands and output.** The loggers mask known credential shapes
+> (`PAI/TOOLS/lib/redact-secrets.ts`), but that is best effort, so treat any non-local target as
+> sending your work off the machine. An inherited Cloudflare KV sender was removed on 2026-12-24;
+> `hooks/__tests__/observability-targets.test.ts` fails if a non-local target is configured.
 
 ## Data Flow
 
 1. **Emitters** — PostToolUse hooks write structured JSONL to `MEMORY/OBSERVABILITY/`
 2. **Collection** — `collectEvents()` reads last N lines per source, merges, sorts newest-first, caps at 200
 3. **Transport** — `pushEventsToTargets()` fans out to all configured targets in parallel
-4. **Display** — Frontend polls `/api/events/recent` every 3s on both local and remote dashboards
+4. **Display** — Frontend polls `/api/events/recent` every 3s on the dashboard
 
 ## settings.json Configuration
 
@@ -38,11 +41,6 @@ The `observability` section in `~/.claude/settings.json` controls where events a
 {
   "observability": {
     "targets": [
-      {
-        "type": "cloudflare-kv",
-        "name": "production",
-        "url": "https://admin.example.com"
-      },
       {
         "type": "http",
         "name": "local",
@@ -61,7 +59,6 @@ The `observability` section in `~/.claude/settings.json` controls where events a
 
 | Type | Transport | Auth | Use Case |
 |------|-----------|------|----------|
-| `cloudflare-kv` | CF KV API PUT to namespace | `CLOUDFLARE_API_TOKEN_WORKERS_EDIT` or `CLOUDFLARE_API_TOKEN` from `~/.claude/.env` (tried in that order; env var wins over .env) | Production dashboards on Cloudflare Workers |
 | `http` | POST to `{url}/api/observability/events` | Optional `headers` field | Local dev server, other HTTP receivers |
 
 ### Target Schema
@@ -69,8 +66,8 @@ The `observability` section in `~/.claude/settings.json` controls where events a
 ```typescript
 interface ObservabilityTarget {
   name: string;                        // Human label (e.g. "production", "local")
-  type: 'http' | 'cloudflare-kv';      // Transport mechanism
-  url?: string;                        // Base URL (required for http, optional for cloudflare-kv)
+  type: 'http';                        // Transport mechanism
+  url?: string;                        // Base URL (required)
   headers?: Record<string, string>;    // Optional headers for http targets
 }
 ```
@@ -100,7 +97,7 @@ Example — adding a staging environment:
 | Subagent events | `MEMORY/OBSERVABILITY/subagent-events.jsonl` | 50 | `AgentInvocation.hook.ts` (PreToolUse:Agent / PostToolUse:Agent) |
 | Agent watchdog | stdout (Monitor notifications) | — | `Tools/AgentWatchdog.ts` via Monitor tool. Reads tool-activity.jsonl + subagent-starts.json; alerts on 90s silence with active agents. Auto-triggered by Pulse agent-guard hook on background agent spawn. |
 
-Per-source counts match between `Pulse/Observability/observability.ts` (local) and `observability-transport.ts` (KV push) to ensure identical data on all destinations.
+Per-source counts match between `Pulse/Observability/observability.ts` (local) and `observability-transport.ts` (push) to ensure identical data on all destinations.
 
 ## Event Format
 
@@ -120,7 +117,7 @@ interface PAIEvent {
 
 | Trigger | What Gets Pushed | Latency |
 |---------|-----------------|---------|
-| Every tool call | Events (via ToolActivityTracker async hook) | ~200ms (JSONL read + KV PUT) |
+| Every tool call | Events (via ToolActivityTracker async hook) | ~200ms (JSONL read + local POST) |
 | Session start/end | Events + work state (via KVSync hook) | ~500ms |
 | ISA write/edit | Work state only (via ISASync hook) | ~300ms |
 
@@ -130,7 +127,7 @@ interface PAIEvent {
 |------|------|
 | `~/.claude/hooks/lib/observability-transport.ts` | `collectEvents()` + `pushEventsToTargets()` — the core pipeline |
 | `~/.claude/hooks/lib/identity.ts` | `ObservabilityTarget` type + `getObservabilityConfig()` — reads settings.json |
-| `~/.claude/hooks/ToolActivityTracker.hook.ts` | PostToolUse catch-all — writes JSONL + triggers KV push |
+| `~/.claude/hooks/ToolActivityTracker.hook.ts` | PostToolUse catch-all — writes JSONL + pushes to targets |
 | `~/.claude/hooks/KVSync.hook.ts` | SessionEnd — batch pushes events + state to all targets |
 | `~/.claude/PAI/PULSE/Observability/observability.ts` | Observability module inside unified Pulse daemon — serves events from JSONL at :31337 |
 | `~/.claude/PAI/PULSE/Observability/` | Next.js static dashboard — polls `/api/events/recent` |
@@ -141,7 +138,6 @@ interface PAIEvent {
 | Destination | URL | Data Source |
 |-------------|-----|-------------|
 | PAI Observatory | `localhost:31337/agents` → Actions tab | Local JSONL via Pulse `Observability/observability.ts` |
-| ULAdmin | `admin.example.com/agents` → Actions tab | CF KV `sync:events` via Worker `/api/events/recent` |
 
 ## Observatory Dashboard
 

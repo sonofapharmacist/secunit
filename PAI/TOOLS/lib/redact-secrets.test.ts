@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { redactSecrets as r } from "./redact-secrets"
+import { redactDeep, redactPreview, redactSecrets as r } from "./redact-secrets"
 
 // Fake tokens built at runtime so the fixtures don't look like secrets to the commit scanner.
 const fake = (prefix: string, n = 24) => prefix + "Ab3".repeat(Math.ceil(n / 3)).slice(0, n)
@@ -23,6 +23,31 @@ describe("redactSecrets", () => {
     expect(r(`echo ${fake("sk-ant-", 40)}`)).toBe(`echo [REDACTED]`)
     expect(r(`gh auth ${fake("ghp_", 36)}`)).toBe(`gh auth [REDACTED]`)
     expect(r(`k=${fake("AKIA", 16).toUpperCase()}`)).toContain("[REDACTED]")
+  })
+  test("every provider PAI holds keys for", () => {
+    // Groq and NVIDIA keys were found raw in tool-activity.jsonl on 2026-12-24.
+    for (const prefix of ["AIza", "gsk_", "nvapi-", "xai-", "tvly-", "sk-proj-", "sk-or-v1-", "hf_", "glpat-"]) {
+      const k = fake(prefix, 48)
+      expect(r(`echo ${k} done`)).toBe("echo [REDACTED] done")
+    }
+    expect(r(`echo ${fake("AGE-SECRET-KEY-1", 58).toUpperCase()}`)).toBe("echo [REDACTED]")
+  })
+  test("redactDeep masks before serializing, so an escaped newline can't hide a key", () => {
+    const k = fake("gsk_", 48)
+    const v = { command: `cat <<E\n${k}\nE`, list: [k, 7, null], nested: { [k]: true } }
+    expect(JSON.stringify(redactDeep(v))).not.toContain(k)
+    expect(redactDeep(v).list).toEqual(["[REDACTED]", 7, null])
+  })
+  test("redactPreview masks a key that straddles the cut", () => {
+    const k = fake("gsk_", 48)
+    const out = redactPreview("x".repeat(80) + " " + k, 100)
+    expect(out).not.toContain("gsk_")
+    expect(redactPreview("short", 100)).toBe("short")
+  })
+  test("redactPreview stays fast on a 5 MB value", () => {
+    const t = performance.now()
+    redactPreview("a_token".repeat(750_000), 500)
+    expect(performance.now() - t).toBeLessThan(250)
   })
   test("a private key block", () => {
     expect(r("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----")).toBe("[REDACTED]")

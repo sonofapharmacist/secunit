@@ -22,7 +22,7 @@ Defense in depth through a composable inspector pipeline, plus a few hooks aroun
                                        OutboundConnectorInspector (85)  send/share/post via connectors → ask
                                        RulesInspector       (50)   LLM rules (disabled: rules file empty)
 
- PermissionRequest ► SmartApprover   trusted workspace → approve; else Haiku read/write classification
+ PermissionRequest ► (no hook)       the user answers; SmartApprover is unregistered
 
  PostToolUse ──────► ContentScanner  InjectionInspector on every tool's output; advisory warning only
 
@@ -76,12 +76,14 @@ Scans the output of every tool, MCP connectors included, for instruction overrid
 
 ---
 
-## SmartApprover (PermissionRequest)
+## SmartApprover (unregistered 2026-12-24)
+
+Not wired in `settings.json`. Once it could read live input, it approved far too much: any Bash command that mentions `~/.claude/`, commands that start like a read but write (`echo x > file`, `find … -delete`), and edits to `settings.json`. Its cache matches on the first 100 characters. Don't re-register it without stricter rules and tests for those cases. How it works:
 
 1. **Trusted workspace** (`~/.claude/`, `~/Projects/`, `~/LocalProjects/`): auto-approve, with no model call.
 2. **Other paths:** Haiku classifies the operation as read or write. Reads are auto-approved; writes go to the user. Classifications are cached.
 
-SmartApprover only runs when Claude Code would otherwise ask, so it never overrides a PreToolUse `deny` or `ask`.
+It runs only when Claude Code would otherwise ask, so it can't undo a PreToolUse `deny`. Whether it can answer a PreToolUse `ask` is untested.
 
 ---
 
@@ -94,7 +96,6 @@ SmartApprover only runs when Claude Code would otherwise ask, so it never overri
 | PreToolUse | Bash, Read, Write, Edit, MultiEdit, WebFetch, WebSearch | `SecurityPipeline.hook.ts` |
 | PreToolUse | outbound connector tools (explicit list) | `SecurityPipeline.hook.ts` |
 | PreToolUse | Skill, Agent | Pulse `/hooks/skill-guard`, `/hooks/agent-guard` (routing aids; fail-open, not security controls) |
-| PermissionRequest | Write, Edit, MultiEdit, Bash | `SmartApprover.hook.ts` |
 | PostToolUse | WebFetch, WebSearch (sync); every other tool (async) | `ContentScanner.hook.ts` |
 | ConfigChange | `*` | `ConfigAudit.hook.ts` |
 

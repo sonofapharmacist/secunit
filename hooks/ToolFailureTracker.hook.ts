@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, appendFileSync } from 'fs';
 import { join } from 'path';
 import { paiPath } from './lib/paths';
 import { getISOTimestamp } from './lib/time';
+import { redactJsonPreview, redactPreview } from '../PAI/TOOLS/lib/redact-secrets';
 
 interface ToolFailureInput {
   session_id: string;
@@ -58,13 +59,12 @@ async function main() {
 
     const data: ToolFailureInput = JSON.parse(input);
     const toolName = data.tool_name || 'unknown';
-    const error = data.error || 'unknown error';
+    const error = redactPreview(data.error || 'unknown error', 1000, '');
 
     // Truncate tool input for storage
     let inputPreview = '';
     if (data.tool_input) {
-      const raw = JSON.stringify(data.tool_input);
-      inputPreview = raw.length > 500 ? raw.slice(0, 500) + '...' : raw;
+      inputPreview = redactJsonPreview(data.tool_input, 500);
     }
 
     const event: ToolFailureEvent = {
@@ -72,7 +72,7 @@ async function main() {
       event: 'tool_failure',
       session_id: data.session_id,
       tool_name: toolName,
-      error: error.slice(0, 1000),
+      error,
       tool_input_preview: inputPreview,
     };
 

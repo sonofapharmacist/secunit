@@ -21,6 +21,7 @@ import { paiPath } from './lib/paths';
 import { getISOTimestamp } from './lib/time';
 import { pushEventsToTargets, pushStateToTargets } from './lib/observability-transport';
 import { bumpLastToolActivity } from './lib/isa-utils';
+import { redactJsonPreview, redactPreview } from '../PAI/TOOLS/lib/redact-secrets';
 
 interface ToolUseInput {
   session_id: string;
@@ -46,9 +47,9 @@ async function readStdin(): Promise<string> {
   });
 }
 
-function truncate(s: string, max: number): string {
-  return s.length > max ? s.slice(0, max) + '...[truncated]' : s;
-}
+// Everything logged here goes through the redactor: this file is kept for months and pushed to
+// the observability targets.
+const truncate = (s: string, max: number) => redactPreview(s, max, '...[truncated]');
 
 function gitSnapshot(cwd: string): { head?: string; dirty?: boolean } | undefined {
   try {
@@ -115,8 +116,7 @@ async function main() {
 
     let inputPreview = '';
     if (data.tool_input) {
-      const raw = JSON.stringify(data.tool_input);
-      inputPreview = raw.length > 300 ? raw.slice(0, 300) + '...' : raw;
+      inputPreview = redactJsonPreview(data.tool_input, 300);
     }
 
     const groundTruth = data.tool_input
@@ -137,9 +137,9 @@ async function main() {
     if (!existsSync(OBS_DIR)) mkdirSync(OBS_DIR, { recursive: true });
     appendFileSync(ACTIVITY_FILE, JSON.stringify(event) + '\n', 'utf-8');
 
-    // Bump lastToolActivity on work.json; push state to CF KV when we actually
+    // Bump lastToolActivity on work.json; push state to the dashboard when we actually
     // wrote (i.e. past the 30s debounce). Without this push, the dashboard
-    // shows tool-heavy sessions as stale because KV only gets updated on
+    // shows tool-heavy sessions as stale because it only gets updated on
     // UserPromptSubmit — the 5-10 min stale window elapses between prompts
     // and the session disappears mid-work.
     const wrote = data.session_id ? bumpLastToolActivity(data.session_id) : false;

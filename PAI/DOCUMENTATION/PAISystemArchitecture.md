@@ -268,7 +268,7 @@ Desktop notifications (macOS, via `osascript`) fire when workflows start and com
 
 **Single-source, multi-destination event pipeline for system visibility.**
 
-JSONL sources on local disk (tool-activity, tool-failures, subagent-events) are collected, merged, and fanned out to configured targets (Cloudflare KV, local HTTP server). Frontend polls `/api/events/recent` every 3s. The observability HTTP server runs as a Pulse module (`Observability/observability.ts`) -- PAI Observatory dashboard at `localhost:31337` provides real-time visibility into agent activity, sessions, and system health.
+JSONL sources on local disk (tool-activity, tool-failures, subagent-events) are collected, merged, and fanned out to configured HTTP targets (by default only the local Pulse server). Frontend polls `/api/events/recent` every 3s. The observability HTTP server runs as a Pulse module (`Observability/observability.ts`) -- PAI Observatory dashboard at `localhost:31337` provides real-time visibility into agent activity, sessions, and system health.
 
 - **Status:** Active
 - **Location:** `PAI/PULSE/Observability/observability.ts` (server module inside unified Pulse daemon)

@@ -69,7 +69,7 @@ Claude Code supports the following hook events:
 **What They Do:**
 - `KittyEnvPersist.hook.ts` - Persists Kitty terminal env vars both to the shared `MEMORY/STATE/kitty-env.json` and to a per-session `MEMORY/STATE/kitty-sessions/{sessionId}.json` (required by out-of-process consumers like the Pulse daemon), then resets tab title to clean state
 - `LoadContext.hook.ts` - Injects dynamic context (relationship, learning, work summary) as `<system-reminder>` at session start
-- `KVSync.hook.ts` - Pushes work.json to Cloudflare KV (`sync:work_state`) so admin.example.com activity dashboard has fresh data
+- `KVSync.hook.ts` - Pushes work.json to the local Pulse dashboard so it has fresh data
 
 ---
 
@@ -129,7 +129,7 @@ Claude Code supports the following hook events:
 - `RelationshipMemory.hook.ts` - Captures relationship context (observations, behaviors) to `MEMORY/RELATIONSHIP/`
 - `UpdateCounts.hook.ts` - Updates system counts (skills, hooks, signals, workflows, files) displayed in the startup banner
 - `IntegrityCheck.hook.ts` - Runs DocCrossRefIntegrity and SystemIntegrity checks at session end
-- `KVSync.hook.ts` - Pushes work.json to Cloudflare KV so admin.example.com dashboard reflects final session state
+- `KVSync.hook.ts` - Pushes work.json to the local Pulse dashboard so it reflects final session state
 
 ---
 
@@ -1430,7 +1430,7 @@ HOOKS BY EVENT (19 event types wired in settings.json; verified 2026-04-30):
 SESSION START (3 hooks):
   KittyEnvPersist.hook.ts        Persist Kitty env vars + tab reset
   LoadContext.hook.ts             Dynamic context injection (relationship, learning, work)
-  KVSync.hook.ts                 Push work.json to Cloudflare KV
+  KVSync.hook.ts                 Push work.json to local Pulse
 
 USER PROMPT SUBMIT (4 hooks):
   PromptGuard.hook.ts            Security: PromptInspector (injection/exfil/evasion)
@@ -1505,7 +1505,7 @@ SESSION END (7 hooks):
   RelationshipMemory.hook.ts     Relationship context to MEMORY/RELATIONSHIP/
   UpdateCounts.hook.ts           Refresh system counts (skills, hooks, signals)
   IntegrityCheck.hook.ts         System integrity checks
-  KVSync.hook.ts                 Push work.json to Cloudflare KV
+  KVSync.hook.ts                 Push work.json to local Pulse
 
 KEY FILES:
 ~/.claude/settings.json              Hook configuration (hand-edited)

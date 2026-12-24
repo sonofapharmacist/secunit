@@ -24,6 +24,8 @@ const install = (...args: string[]) => spawnSync('/bin/bash', [join(clone, 'inst
   env: { ...process.env, HOME: home, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, SECUNIT_SKIP_TOOLS: '1', SECUNIT_SKIP_WHETSTONE: '1' },
 })
 const tree = () => Object.fromEntries(Object.entries(snapshot(root)).filter(([p]) => !/(^|\/)node_modules\//.test(p) && !p.startsWith('secunit/') && p !== 'hooks/bun.lock'))
+const hookCommands = (file: string) => new Set(Object.values(JSON.parse(readFileSync(file, 'utf-8')).hooks as Record<string, { hooks?: { command?: string }[] }[]>)
+  .flat().flatMap((g) => (g.hooks ?? []).map((h) => h.command ?? '')).filter(Boolean))
 const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b)
 
 try {
@@ -47,6 +49,10 @@ try {
   const m = parseManifest(readFileSync(join(clone, 'secunit-manifest.json'), 'utf-8'))
   const bad = Object.entries(m.files).filter(([p, f]) => f.class !== 'user' && p !== 'CLAUDE.md' && (!existsSync(join(root, p)) || hashFile(join(root, p)) !== f.sha256)).map(([p]) => p)
   check('every unedited file matches the release', bad.length === 0, bad.slice(0, 5).join(', '))
+  // A hook the release stopped registering must stop running for people who already have it (0.13.4 drops one for safety).
+  const shipped = hookCommands(join(newDir, 'settings.json')), active = hookCommands(settingsFile)
+  const stale = [...hookCommands(join(oldDir, 'settings.json'))].filter((c) => !shipped.has(c) && active.has(c))
+  check('hooks the release dropped are unregistered', stale.length === 0, stale.join(', '))
   const after = JSON.parse(readFileSync(settingsFile, 'utf-8'))
   check('own hook, edit and user file stay', JSON.stringify(after.hooks.Stop).includes('/x/mine.sh') && readFileSync(join(root, 'CLAUDE.md'), 'utf-8').endsWith('my rule\n') && existsSync(join(root, 'PAI/USER/About-me.md')))
   check('shows the new version', after.pai.version === m.version)

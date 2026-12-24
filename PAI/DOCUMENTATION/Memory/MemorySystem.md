@@ -278,8 +278,8 @@ An append-only JSONL file where hooks emit structured, typed events alongside th
 | Hook | Trigger | Writes To |
 |------|---------|-----------|
 | Algorithm (AI) | During execution | WORK/ISA.md, STATE/current-work-{sessionId}.json |
-| ISASync.hook.ts | PostToolUse (Write/Edit) | STATE/work.json (syncs ISA frontmatter) + CF KV |
-| KVSync.hook.ts | SessionStart, SessionEnd | CF KV `sync:work_state` (ensures dashboard freshness) |
+| ISASync.hook.ts | PostToolUse (Write/Edit) | STATE/work.json (syncs ISA frontmatter) + Pulse |
+| KVSync.hook.ts | SessionStart, SessionEnd | Pulse work state (ensures dashboard freshness) |
 | WorkCompletionLearning.hook.ts | SessionEnd | LEARNING/ (significant work) |
 | SessionCleanup.hook.ts | SessionEnd | WORK/ISA.md (status→COMPLETED), clears STATE |
 | SatisfactionCapture.hook.ts | UserPromptSubmit | LEARNING/SIGNALS/, LEARNING/, FAILURES/ (1-3) |
@@ -312,7 +312,7 @@ Claude Code → projects/{uuid}.jsonl (native transcript)
     ↓
 Algorithm (AI) → WORK/{timestamp}_{slug}/ISA.md + STATE/current-work-{sessionId}.json
     ↓
-[Work happens - AI writes ISA directly, ISASync keeps work.json + KV in sync]
+[Work happens - AI writes ISA directly, ISASync keeps work.json + Pulse in sync]
     ↓
 [If context compacts] → PreCompact.hook.ts → stdout handover (preserved through compaction)
     ↓

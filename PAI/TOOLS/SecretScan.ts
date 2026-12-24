@@ -11,6 +11,8 @@
  *   bun ~/.claude/PAI/TOOLS/SecretScan.ts . --verbose
  *   bun ~/.claude/PAI/TOOLS/SecretScan.ts . --verify
  *
+ *   bun ~/.claude/PAI/TOOLS/SecretScan.ts ~ --notify   # scheduled: alert on live keys, no values
+ *
  * @see ~/.claude/skills/_PAI/Workflows/SecretScanning.md
  */
 
@@ -19,6 +21,8 @@
 ## Options
 - --verbose: Show detailed information about each finding
 - --json: Output results in JSON format
+- --notify: Print a short summary and post a P1 to Pulse /notify if a live credential sits
+  anywhere but a credential file, or if the scan fails. Never prints a secret.
 - --verify: Attempt to verify if credentials are active
 
 ## What it detects
@@ -42,6 +46,7 @@ interface TruffleHogFinding {
     }
   };
   DetectorType: string;
+  DetectorName?: string;
   DecoderName: string;
   Verified: boolean;
   Raw: string;
@@ -184,8 +189,58 @@ function displayFinding(finding: TruffleHogFinding, verbose: boolean) {
   console.log(`   💡 Fix: ${recommendation}`);
 }
 
+/** Files whose job is to hold a credential. A live key here is expected; anywhere else is a leak. */
+const CREDENTIAL_FILE = /(?:^|\/)(?:\.env(?:\.[\w-]+)?|auth\.json|\.credentials\.json|hosts\.yml|\.netrc|id_[a-z0-9]+)$/;
+
+/** One line per provider: distinct live keys and the files they leaked into. No values. */
+export function leakSummary(findings: TruffleHogFinding[]): string[] {
+  const by = new Map<string, { keys: Set<string>; files: Set<string> }>();
+  for (const f of findings) {
+    const file = f.SourceMetadata.Data.Filesystem.file;
+    if (!f.Verified || CREDENTIAL_FILE.test(file)) continue;
+    const name = String(f.DetectorName ?? f.DetectorType);
+    const e = by.get(name) ?? { keys: new Set(), files: new Set() };
+    e.keys.add(f.Raw);
+    e.files.add(file);
+    by.set(name, e);
+  }
+  return [...by].map(([name, e]) =>
+    `${name}: ${e.keys.size} live key(s) in ${e.files.size} file(s), e.g. ${[...e.files][0]}`);
+}
+
+async function postAlert(title: string, message: string): Promise<void> {
+  const url = process.env.PAI_NOTIFY_URL ?? 'http://localhost:31337/notify';
+  try {
+    const res = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, message, severity: 'P1', source: 'secret-scan' }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    console.log(res.ok ? `Pulse notified (HTTP ${res.status})` : `Pulse notify failed: HTTP ${res.status}`);
+  } catch (e) { console.log(`Pulse notify failed: ${e}`); }
+}
+
+async function scheduledScan(targetDir: string): Promise<number> {
+  try {
+    if (!existsSync(targetDir)) throw new Error(`directory not found: ${targetDir}`);
+    const findings = parseTruffleHogOutput(await runTruffleHog(targetDir, []));
+    const leaks = leakSummary(findings);
+    console.log(`SecretScan: ${findings.length} candidates, ${leaks.length} provider(s) with live keys outside credential files`);
+    for (const l of leaks) console.log(`  ${l}`);
+    if (!leaks.length) return 0;
+    await postAlert('Live credentials in plain text', leaks.join('\n'));
+    return 1;
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    console.log(`SecretScan FAILED: ${why}`);
+    await postAlert('Weekly secret scan failed', why.slice(0, 300));
+    return 2;
+  }
+}
+
 async function main() {
   const targetDir = process.argv[2] || process.cwd();
+  if (process.argv.includes('--notify')) process.exit(await scheduledScan(targetDir));
   const verbose = process.argv.includes('--verbose');
   const jsonOutput = process.argv.includes('--json');
   const verify = process.argv.includes('--verify');
@@ -235,4 +290,4 @@ async function main() {
   }
 }
 
-main().catch(console.error);
+if (import.meta.main) main().catch((e) => { console.error(e); process.exit(1); });

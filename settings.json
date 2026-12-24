@@ -557,17 +557,6 @@
           }
         ]
       }
-    ],
-    "PermissionRequest": [
-      {
-        "matcher": "Write|Edit|MultiEdit|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.claude/hooks/SmartApprover.hook.ts"
-          }
-        ]
-      }
     ]
   },
   "worktree": {
@@ -1284,11 +1273,6 @@
   "observability": {
     "targets": [
       {
-        "type": "cloudflare-kv",
-        "name": "production",
-        "url": "https://your-dashboard.example.com"
-      },
-      {
         "type": "http",
         "name": "local",
         "url": "http://localhost:31337"
@@ -1330,7 +1314,7 @@
     "voiceClone": ""
   },
   "pai": {
-    "version": "0.13.3",
+    "version": "0.13.4",
     "algorithmVersion": "8.0.0",
     "repoUrl": "https://github.com/sonofapharmacist/secunit"
   },

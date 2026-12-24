@@ -405,12 +405,11 @@ ISA is read-only from hooks' perspective:
 1. **AI writes ISA** via Write/Edit tools
 2. **ISASync hook** fires on PostToolUse, reads frontmatter + criteria
 3. **work.json** updated with session state (keyed by slug)
-4. **ISASync pushes work.json to CF KV** (`sync:work_state`) via REST API (5s timeout)
-5. **KVSync hook** also pushes work.json to KV at SessionStart and SessionEnd (redundant sync)
-6. **Worker** reads KV at `/api/algorithm`, transforms via `transformWorkState()`
-7. **Dashboard** polls `/api/algorithm` every 2 seconds
+4. **ISASync pushes work.json to the local Pulse server** (`/api/observability/state`, 5s timeout)
+5. **KVSync hook** also pushes work.json at SessionStart and SessionEnd (redundant sync)
+6. **Dashboard** polls `/api/algorithm` every 2 seconds
 
-The AI is the sole writer. Hooks only read. work.json is derived state. KV is derived from work.json.
+The AI is the sole writer. Hooks only read. work.json is derived state.
 
 ## Design Rationale
 

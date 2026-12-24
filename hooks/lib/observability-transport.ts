@@ -1,6 +1,7 @@
 // observability-transport.ts -- Transport module for PAI observability pipeline
 //
-// Extracts CF KV logic from isa-utils.ts and adds configurable target routing.
+// Sends session state and recent tool events to the targets below. HTTP only: the inherited
+// Cloudflare KV sender was removed 2026-12-24 (with credentials set, it would send tool commands and output off the machine).
 // Targets are defined in settings.json → observability.targets as ObservabilityTarget[].
 //
 // Exports:
@@ -12,62 +13,6 @@ import { readRegistry, writeRegistry, WORK_JSON } from './isa-utils';
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import type { ObservabilityTarget } from './identity';
-import { getEnvPath } from './paths';
-
-function readEnvOrPaiEnv(keys: readonly string[]): string {
-  for (const k of keys) {
-    const v = process.env[k];
-    if (v) return v;
-  }
-
-  try {
-    const envPath = getEnvPath();
-    const envContent = readFileSync(envPath, 'utf-8');
-    const env: Record<string, string> = {};
-    for (const line of envContent.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const eq = trimmed.indexOf('=');
-      if (eq < 0) continue;
-      env[trimmed.slice(0, eq)] = trimmed.slice(eq + 1).replace(/^["']|["']$/g, '');
-    }
-    for (const k of keys) {
-      if (env[k]) return env[k];
-    }
-  } catch {}
-
-  return '';
-}
-
-/**
- * Resolve Cloudflare API token.
- * Tries CLOUDFLARE_API_TOKEN_WORKERS_EDIT first, then falls back to
- * CLOUDFLARE_API_TOKEN (the one main token). Checks env vars, then ~/.claude/.env.
- */
-function getCFToken(): string {
-  const KEYS = ['CLOUDFLARE_API_TOKEN_WORKERS_EDIT', 'CLOUDFLARE_API_TOKEN'] as const;
-  return readEnvOrPaiEnv(KEYS);
-}
-
-function getCFAccountId(): string {
-  const value = readEnvOrPaiEnv(['CLOUDFLARE_ACCOUNT_ID', 'CF_ACCOUNT_ID'] as const);
-  if (value) return value;
-
-  process.stderr.write(
-    '[observability-transport] CLOUDFLARE_ACCOUNT_ID / CF_ACCOUNT_ID missing; CF KV transport will be skipped\n'
-  );
-  return '';
-}
-
-function getCFNamespaceId(): string {
-  const value = readEnvOrPaiEnv(['CLOUDFLARE_KV_NAMESPACE_ID', 'CF_KV_NAMESPACE_ID'] as const);
-  if (value) return value;
-
-  process.stderr.write(
-    '[observability-transport] CLOUDFLARE_KV_NAMESPACE_ID / CF_KV_NAMESPACE_ID missing; CF KV transport will be skipped\n'
-  );
-  return '';
-}
 
 /**
  * Clean stale sessions from the registry.
@@ -178,45 +123,6 @@ async function pushToHTTPTarget(target: ObservabilityTarget, endpoint: string, b
 }
 
 /**
- * Push payload to Cloudflare KV.
- * PUT to CF KV API with bearer token, 8s timeout.
- * Silently returns if no token is available.
- */
-async function pushToCFKV(key: string, body: string): Promise<void> {
-  const accountId = getCFAccountId();
-  const namespaceId = getCFNamespaceId();
-  if (!accountId || !namespaceId) return;
-
-  const token = getCFToken();
-  if (!token) {
-    process.stderr.write(
-      `[pushToCFKV] ${key}: no CF token resolved (set CLOUDFLARE_API_TOKEN or CLOUDFLARE_API_TOKEN_WORKERS_EDIT in ~/.claude/.env)\n`
-    );
-    return;
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-
-  try {
-    await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${accountId}/storage/kv/namespaces/${namespaceId}/values/${key}`,
-      {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body,
-        signal: controller.signal,
-      }
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-/**
  * Push work state to all configured observability targets.
  * Cleans stale sessions first, reads work.json, then fans out via Promise.allSettled.
  */
@@ -230,9 +136,7 @@ export async function pushStateToTargets(): Promise<void> {
     const config = getObservabilityConfig();
     const promises = config.targets.map(async (target) => {
       try {
-        if (target.type === 'cloudflare-kv') {
-          await pushToCFKV('sync:work_state', workData);
-        } else if (target.type === 'http') {
+        if (target.type === 'http') {
           await pushToHTTPTarget(target, '/api/observability/state', workData);
         }
       } catch (err: unknown) {
@@ -260,9 +164,7 @@ export async function pushEventsToTargets(): Promise<void> {
     const config = getObservabilityConfig();
     const promises = config.targets.map(async (target) => {
       try {
-        if (target.type === 'cloudflare-kv') {
-          await pushToCFKV('sync:events', eventsJson);
-        } else if (target.type === 'http') {
+        if (target.type === 'http') {
           await pushToHTTPTarget(target, '/api/observability/events', eventsJson);
         }
       } catch (err: unknown) {

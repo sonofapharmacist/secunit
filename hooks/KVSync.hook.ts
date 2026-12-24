@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 /**
- * KVSync.hook.ts — Push work.json to Cloudflare KV at session boundaries
+ * KVSync.hook.ts — Push work.json to the local Pulse dashboard at session boundaries
  *
  * TRIGGER: SessionStart, SessionEnd
  *
- * Ensures KV always has fresh work.json data regardless of whether ISASync
+ * (Named for the Cloudflare KV target it once fed; that sender was removed 2026-12-24.)
+ * Ensures the dashboard has fresh work.json data regardless of whether ISASync
  * fires during the session. Prevents the recurring "activity page empty"
- * issue caused by KV going stale between sessions.
+ * issue caused by it going stale between sessions.
  */
 
 import { readFileSync } from 'fs';

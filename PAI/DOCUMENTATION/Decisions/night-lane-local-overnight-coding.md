@@ -81,7 +81,7 @@ From 00:00, one detached chain runs three steps strictly in order:
 - The morning review reads the planner's tests as well as the patch.
 - Review findings are model output derived from repository content, which could carry an injection. A draft injected that way can only write into the staging directory, and its tests and fix run only in the network-less grading container.
 
-Code: `TOOLS/NightLane/` (orchestrator `NightLane.ts`, planner `Planner.ts`, pure logic `lane.ts` with tests, egress `proxy.ts`, host scripts `your-inference-host/`), shared runner `TOOLS/lib/agent-container.ts`. Config is a per-user YAML with: the eligible repos, the window end, the dead-man delay, the SSH host, one GPU and port per lane server, the model alias, the snapshot size cap, the prod ports that make up the restore gate, and the nightly-review repos the planner reads findings from.
+Code: `TOOLS/NightLane/` (orchestrator `NightLane.ts`, planner `Planner.ts`, pure logic `lane.ts` with tests, egress `proxy.ts`, host scripts `inference-host/`), shared runner `TOOLS/lib/agent-container.ts`. Config is a per-user YAML with: the eligible repos, the window end, the dead-man delay, the SSH host, one GPU and port per lane server, the model alias, the snapshot size cap, the prod ports that make up the restore gate, and the nightly-review repos the planner reads findings from.
 
 ## Update 2026-12-12: type gate
 

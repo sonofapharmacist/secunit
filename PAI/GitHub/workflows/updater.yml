@@ -1,0 +1,37 @@
+name: updater
+
+on:
+  push:
+    paths: ['install.sh', 'secunit-manifest.json', 'PAI/TOOLS/SecunitUpdate.ts', 'PAI/TOOLS/lib/secunit-update/**', '.github/workflows/updater.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install bun
+        run: |
+          curl -fsSL https://bun.sh/install | bash
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+      - name: Unit, undo and kill tests
+        run: bun test ./PAI/TOOLS/lib/secunit-update
+      - name: Upgrade from the oldest and the previous release
+        run: |
+          for tag in v0.8.1 v0.12.2; do
+            mkdir -p "$RUNNER_TEMP/$tag"
+            git archive "$tag" | tar -x -C "$RUNNER_TEMP/$tag"
+            echo "== $tag"
+            bun PAI/TOOLS/lib/secunit-update/upgrade-check.ts "$RUNNER_TEMP/$tag" "$PWD"
+          done

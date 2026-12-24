@@ -159,6 +159,7 @@ const DIFF_NOISE_EXCLUDES = [
   ":(exclude)**/Performance/aggregator-state.json",
   // Saved model answers from benches (2026-10-15: 8 of 11 findings were "bugs" in Qwen's C_*.txt outputs).
   ":(exclude)PAI/MEMORY/WORK/**/archive/**",
+  ":(exclude)PAI/TOOLS/FreeTierEvals/sweep_results/**/archive/**",
   // Night-lane patch artifacts (prior.patch, patch.diff): proposals, not code. They get reviewed when applied; reviewing
   // the artifact re-filed the same whetstone bugs under new ids every night (2026-12-17: 7 of 58 open findings).
   ":(exclude)PAI/MEMORY/NIGHTLANE/**",

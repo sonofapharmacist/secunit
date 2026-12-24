@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:5d2efb8d-9187-4be3-88d6-685db0c64d4a",
+  "serialNumber": "urn:uuid:655aaaa8-4d30-4750-a691-53a0602d888f",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-23T03:39:01Z",
+    "timestamp": "2026-12-24T02:00:53Z",
     "tools": {
       "components": [
         {
@@ -36,7 +36,7 @@
       "bom-ref": "pkg:npm/@pai/tools",
       "properties": [],
       "type": "application",
-      "version": "0.12.2"
+      "version": "0.13.0"
     },
     "properties": [
       {
@@ -49,7 +49,7 @@
       },
       {
         "name": "cdx:bom:componentSrcFiles",
-        "value": "PAI/TOOLS/node_modules/@anthropic-ai/sdk/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/css-color/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/dom-selector/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/generational-cache/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/nwsapi/package.json\\nPAI/TOOLS/node_modules/@babel/runtime/package.json\\nPAI/TOOLS/node_modules/@bramus/specificity/package.json\\nPAI/TOOLS/node_modules/@csstools/color-helpers/package.json\\nPAI/TOOLS/node_modules/@csstools/css-calc/package.json\\nPAI/TOOLS/node_modules/@csstools/css-color-parser/package.json\\nPAI/TOOLS/node_modules/@csstools/css-parser-algorithms/package.json\\nPAI/TOOLS/node_modules/@csstools/css-syntax-patches-for-csstree/package.json\\nPAI/TOOLS/node_modules/@csstools/css-tokenizer/package.json\\nPAI/TOOLS/node_modules/@exodus/bytes/package.json\\nPAI/TOOLS/node_modules/@huggingface/jinja/package.json\\nPAI/TOOLS/node_modules/@huggingface/transformers/package.json\\nPAI/TOOLS/node_modules/@img/colour/package.json\\nPAI/TOOLS/node_modules/@img/sharp-libvips-linux-x64/package.json\\nPAI/TOOLS/node_modules/@img/sharp-libvips-linuxmusl-x64/package.json\\nPAI/TOOLS/node_modules/@img/sharp-linux-x64/package.json\\nPAI/TOOLS/node_modules/@img/sharp-linuxmusl-x64/package.json\\nPAI/TOOLS/node_modules/@isaacs/fs-minipass/package.json\\nPAI/TOOLS/node_modules/@mozilla/readability/package.json\\nPAI/TOOLS/node_modules/@protobufjs/aspromise/package.json\\nPAI/TOOLS/node_modules/@protobufjs/base64/package.json\\nPAI/TOOLS/node_modules/@protobufjs/codegen/package.json\\nPAI/TOOLS/node_modules/@protobufjs/eventemitter/package.json\\nPAI/TOOLS/node_modules/@protobufjs/fetch/package.json\\nPAI/TOOLS/node_modules/@protobufjs/float/package.json\\nPAI/TOOLS/node_modules/@protobufjs/path/package.json\\nPAI/TOOLS/node_modules/@protobufjs/pool/package.json\\nPAI/TOOLS/node_modules/@protobufjs/utf8/package.json\\nPAI/TOOLS/node_modules/@stablelib/base64/package.json\\nPAI/TOOLS/node_modules/@types/bun/package.json\\nPAI/TOOLS/node_modules/@types/mozilla__readability/package.json\\nPAI/TOOLS/node_modules/@types/node/package.json\\nPAI/TOOLS/node_modules/balanced-match/package.json\\nPAI/TOOLS/node_modules/bidi-js/package.json\\nPAI/TOOLS/node_modules/boolbase/package.json\\nPAI/TOOLS/node_modules/boolean/package.json\\nPAI/TOOLS/node_modules/brace-expansion/package.json\\nPAI/TOOLS/node_modules/bun-types/package.json\\nPAI/TOOLS/node_modules/chownr/package.json\\nPAI/TOOLS/node_modules/css-select/package.json\\nPAI/TOOLS/node_modules/css-tree/package.json\\nPAI/TOOLS/node_modules/css-what/package.json\\nPAI/TOOLS/node_modules/data-urls/package.json\\nPAI/TOOLS/node_modules/decimal.js/package.json\\nPAI/TOOLS/node_modules/define-data-property/package.json\\nPAI/TOOLS/node_modules/define-properties/package.json\\nPAI/TOOLS/node_modules/detect-libc/package.json\\nPAI/TOOLS/node_modules/detect-node/package.json\\nPAI/TOOLS/node_modules/dom-serializer/node_modules/entities/package.json\\nPAI/TOOLS/node_modules/dom-serializer/package.json\\nPAI/TOOLS/node_modules/domelementtype/package.json\\nPAI/TOOLS/node_modules/domhandler/package.json\\nPAI/TOOLS/node_modules/domutils/package.json\\nPAI/TOOLS/node_modules/entities/package.json\\nPAI/TOOLS/node_modules/es-define-property/package.json\\nPAI/TOOLS/node_modules/es-errors/package.json\\nPAI/TOOLS/node_modules/es6-error/package.json\\nPAI/TOOLS/node_modules/escape-string-regexp/package.json\\nPAI/TOOLS/node_modules/fast-sha256/package.json\\nPAI/TOOLS/node_modules/flatbuffers/package.json\\nPAI/TOOLS/node_modules/global-agent/node_modules/semver/package.json\\nPAI/TOOLS/node_modules/global-agent/package.json\\nPAI/TOOLS/node_modules/globalthis/package.json\\nPAI/TOOLS/node_modules/gopd/package.json\\nPAI/TOOLS/node_modules/guid-typescript/package.json\\nPAI/TOOLS/node_modules/has-property-descriptors/package.json\\nPAI/TOOLS/node_modules/he/package.json\\nPAI/TOOLS/node_modules/html-encoding-sniffer/package.json\\nPAI/TOOLS/node_modules/is-potential-custom-element-name/package.json\\nPAI/TOOLS/node_modules/jsdom/package.json\\nPAI/TOOLS/node_modules/json-schema-to-ts/package.json\\nPAI/TOOLS/node_modules/json-stringify-safe/package.json\\nPAI/TOOLS/node_modules/kokoro-js/package.json\\nPAI/TOOLS/node_modules/long/package.json\\nPAI/TOOLS/node_modules/lru-cache/package.json\\nPAI/TOOLS/node_modules/matcher/package.json\\nPAI/TOOLS/node_modules/mdn-data/package.json\\nPAI/TOOLS/node_modules/minipass/package.json\\nPAI/TOOLS/node_modules/minizlib/package.json\\nPAI/TOOLS/node_modules/node-html-parser/package.json\\nPAI/TOOLS/node_modules/nth-check/package.json\\nPAI/TOOLS/node_modules/object-keys/package.json\\nPAI/TOOLS/node_modules/onnxruntime-common/package.json\\nPAI/TOOLS/node_modules/onnxruntime-node/package.json\\nPAI/TOOLS/node_modules/onnxruntime-web/node_modules/onnxruntime-common/package.json\\nPAI/TOOLS/node_modules/onnxruntime-web/package.json\\nPAI/TOOLS/node_modules/openai/package.json\\nPAI/TOOLS/node_modules/parse5/package.json\\nPAI/TOOLS/node_modules/phonemizer/package.json\\nPAI/TOOLS/node_modules/platform/package.json\\nPAI/TOOLS/node_modules/protobufjs/package.json\\nPAI/TOOLS/node_modules/punycode/package.json\\nPAI/TOOLS/node_modules/require-from-string/package.json\\nPAI/TOOLS/node_modules/roarr/package.json\\nPAI/TOOLS/node_modules/saxes/package.json\\nPAI/TOOLS/node_modules/semver-compare/package.json\\nPAI/TOOLS/node_modules/semver/package.json\\nPAI/TOOLS/node_modules/serialize-error/package.json\\nPAI/TOOLS/node_modules/sharp/package.json\\nPAI/TOOLS/node_modules/source-map-js/package.json\\nPAI/TOOLS/node_modules/sprintf-js/package.json\\nPAI/TOOLS/node_modules/standardwebhooks/package.json\\nPAI/TOOLS/node_modules/symbol-tree/package.json\\nPAI/TOOLS/node_modules/tar/package.json\\nPAI/TOOLS/node_modules/tldts-core/package.json\\nPAI/TOOLS/node_modules/tldts/package.json\\nPAI/TOOLS/node_modules/tough-cookie/package.json\\nPAI/TOOLS/node_modules/tr46/package.json\\nPAI/TOOLS/node_modules/ts-algebra/package.json\\nPAI/TOOLS/node_modules/type-fest/package.json\\nPAI/TOOLS/node_modules/typescript/package.json\\nPAI/TOOLS/node_modules/undici-types/package.json\\nPAI/TOOLS/node_modules/undici/package.json\\nPAI/TOOLS/node_modules/w3c-xmlserializer/package.json\\nPAI/TOOLS/node_modules/webidl-conversions/package.json\\nPAI/TOOLS/node_modules/whatwg-mimetype/package.json\\nPAI/TOOLS/node_modules/whatwg-url/package.json\\nPAI/TOOLS/node_modules/xml-name-validator/package.json\\nPAI/TOOLS/node_modules/xmlchars/package.json\\nPAI/TOOLS/node_modules/yallist/package.json\\nPAI/TOOLS/node_modules/yaml/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/code-frame/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/compat-data/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/generator/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-compilation-targets/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-globals/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-module-imports/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-module-transforms/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-plugin-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-string-parser/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-validator-identifier/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-validator-option/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helpers/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/parser/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/plugin-transform-react-jsx-self/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/plugin-transform-react-jsx-source/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/template/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/traverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@esbuild/linux-x64/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint-community/eslint-utils/node_modules/eslint-visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint-community/eslint-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint-community/regexpp/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/config-array/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/config-helpers/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/eslintrc/node_modules/globals/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/eslintrc/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/js/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/object-schema/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/plugin-kit/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanfs/core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanfs/node/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanfs/types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanwhocodes/module-importer/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanwhocodes/retry/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/gen-mapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/remapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/resolve-uri/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/sourcemap-codec/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/trace-mapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@rolldown/pluginutils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@rollup/rollup-linux-x64-gnu/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@rollup/rollup-linux-x64-musl/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/node/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/oxide-linux-x64-gnu/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/oxide-linux-x64-musl/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/oxide/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/vite/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__generator/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__template/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__traverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/estree/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/json-schema/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/prop-types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/react-dom/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/eslint-plugin/node_modules/ignore/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/eslint-plugin/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/parser/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/project-service/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/scope-manager/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/tsconfig-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/type-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/typescript-estree/node_modules/minimatch/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/typescript-estree/node_modules/semver/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/typescript-estree/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/visitor-keys/node_modules/eslint-visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@vitejs/plugin-react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/acorn-jsx/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/acorn/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ajv/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ansi-styles/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/argparse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/balanced-match/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/baseline-browser-mapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/brace-expansion/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/browserslist/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/callsites/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/caniuse-lite/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/chalk/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/clsx/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/color-convert/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/color-name/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/convert-source-map/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/cross-spawn/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/csstype/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/debug/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/deep-is/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/detect-libc/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/electron-to-chromium/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/enhanced-resolve/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esbuild/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/escalade/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/escape-string-regexp/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-plugin-react-hooks/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-plugin-react-refresh/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-scope/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/espree/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esquery/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esrecurse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/estraverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esutils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fast-deep-equal/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fast-json-stable-stringify/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fast-levenshtein/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fdir/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/file-entry-cache/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/find-up/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/flat-cache/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/flatted/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/framer-motion/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/gensync/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/glob-parent/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/globals/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/graceful-fs/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/has-flag/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ignore/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/import-fresh/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/imurmurhash/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/is-extglob/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/is-glob/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/isexe/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/jiti/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/js-tokens/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/js-yaml/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/jsesc/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json-buffer/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json-schema-traverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json-stable-stringify-without-jsonify/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json5/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/keyv/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/levn/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lightningcss-linux-x64-gnu/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lightningcss-linux-x64-musl/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lightningcss/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/locate-path/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lodash.merge/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/loose-envify/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lru-cache/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lucide-react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/magic-string/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/minimatch/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/motion-dom/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/motion-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ms/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/nanoid/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/natural-compare/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/node-releases/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/optionator/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/p-limit/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/p-locate/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/parent-module/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/path-exists/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/path-key/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/picocolors/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/picomatch/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/postcss/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/prelude-ls/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/punycode/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/react-dom/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/react-refresh/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/resolve-from/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/rollup/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/scheduler/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/semver/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/shebang-command/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/shebang-regex/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/source-map-js/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/strip-json-comments/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/supports-color/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tailwind-merge/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tailwindcss/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tapable/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tinyglobby/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ts-api-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tslib/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/type-check/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/typescript-eslint/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/typescript/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/update-browserslist-db/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/uri-js/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/vite/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/which/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/word-wrap/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/yallist/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/yocto-queue/package.json"
+        "value": "PAI/TOOLS/node_modules/@anthropic-ai/sdk/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/css-color/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/dom-selector/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/generational-cache/package.json\\nPAI/TOOLS/node_modules/@asamuzakjp/nwsapi/package.json\\nPAI/TOOLS/node_modules/@babel/runtime/package.json\\nPAI/TOOLS/node_modules/@bramus/specificity/package.json\\nPAI/TOOLS/node_modules/@csstools/color-helpers/package.json\\nPAI/TOOLS/node_modules/@csstools/css-calc/package.json\\nPAI/TOOLS/node_modules/@csstools/css-color-parser/package.json\\nPAI/TOOLS/node_modules/@csstools/css-parser-algorithms/package.json\\nPAI/TOOLS/node_modules/@csstools/css-syntax-patches-for-csstree/package.json\\nPAI/TOOLS/node_modules/@csstools/css-tokenizer/package.json\\nPAI/TOOLS/node_modules/@exodus/bytes/package.json\\nPAI/TOOLS/node_modules/@huggingface/jinja/package.json\\nPAI/TOOLS/node_modules/@huggingface/transformers/package.json\\nPAI/TOOLS/node_modules/@img/colour/package.json\\nPAI/TOOLS/node_modules/@img/sharp-libvips-linux-x64/package.json\\nPAI/TOOLS/node_modules/@img/sharp-libvips-linuxmusl-x64/package.json\\nPAI/TOOLS/node_modules/@img/sharp-linux-x64/package.json\\nPAI/TOOLS/node_modules/@img/sharp-linuxmusl-x64/package.json\\nPAI/TOOLS/node_modules/@isaacs/fs-minipass/package.json\\nPAI/TOOLS/node_modules/@mozilla/readability/package.json\\nPAI/TOOLS/node_modules/@protobufjs/aspromise/package.json\\nPAI/TOOLS/node_modules/@protobufjs/base64/package.json\\nPAI/TOOLS/node_modules/@protobufjs/codegen/package.json\\nPAI/TOOLS/node_modules/@protobufjs/eventemitter/package.json\\nPAI/TOOLS/node_modules/@protobufjs/fetch/package.json\\nPAI/TOOLS/node_modules/@protobufjs/float/package.json\\nPAI/TOOLS/node_modules/@protobufjs/path/package.json\\nPAI/TOOLS/node_modules/@protobufjs/pool/package.json\\nPAI/TOOLS/node_modules/@protobufjs/utf8/package.json\\nPAI/TOOLS/node_modules/@stablelib/base64/package.json\\nPAI/TOOLS/node_modules/@types/bun/package.json\\nPAI/TOOLS/node_modules/@types/mozilla__readability/package.json\\nPAI/TOOLS/node_modules/@types/node/package.json\\nPAI/TOOLS/node_modules/balanced-match/package.json\\nPAI/TOOLS/node_modules/bidi-js/package.json\\nPAI/TOOLS/node_modules/boolbase/package.json\\nPAI/TOOLS/node_modules/boolean/package.json\\nPAI/TOOLS/node_modules/brace-expansion/package.json\\nPAI/TOOLS/node_modules/bun-types/package.json\\nPAI/TOOLS/node_modules/chownr/package.json\\nPAI/TOOLS/node_modules/css-select/package.json\\nPAI/TOOLS/node_modules/css-tree/package.json\\nPAI/TOOLS/node_modules/css-what/package.json\\nPAI/TOOLS/node_modules/data-urls/package.json\\nPAI/TOOLS/node_modules/decimal.js/package.json\\nPAI/TOOLS/node_modules/define-data-property/package.json\\nPAI/TOOLS/node_modules/define-properties/package.json\\nPAI/TOOLS/node_modules/detect-libc/package.json\\nPAI/TOOLS/node_modules/detect-node/package.json\\nPAI/TOOLS/node_modules/dom-serializer/node_modules/entities/package.json\\nPAI/TOOLS/node_modules/dom-serializer/package.json\\nPAI/TOOLS/node_modules/domelementtype/package.json\\nPAI/TOOLS/node_modules/domhandler/package.json\\nPAI/TOOLS/node_modules/domutils/package.json\\nPAI/TOOLS/node_modules/entities/package.json\\nPAI/TOOLS/node_modules/es-define-property/package.json\\nPAI/TOOLS/node_modules/es-errors/package.json\\nPAI/TOOLS/node_modules/es6-error/package.json\\nPAI/TOOLS/node_modules/escape-string-regexp/package.json\\nPAI/TOOLS/node_modules/fast-sha256/package.json\\nPAI/TOOLS/node_modules/flatbuffers/package.json\\nPAI/TOOLS/node_modules/global-agent/node_modules/semver/package.json\\nPAI/TOOLS/node_modules/global-agent/package.json\\nPAI/TOOLS/node_modules/globalthis/package.json\\nPAI/TOOLS/node_modules/gopd/package.json\\nPAI/TOOLS/node_modules/guid-typescript/package.json\\nPAI/TOOLS/node_modules/has-property-descriptors/package.json\\nPAI/TOOLS/node_modules/he/package.json\\nPAI/TOOLS/node_modules/html-encoding-sniffer/package.json\\nPAI/TOOLS/node_modules/is-potential-custom-element-name/package.json\\nPAI/TOOLS/node_modules/jsdom/package.json\\nPAI/TOOLS/node_modules/json-schema-to-ts/package.json\\nPAI/TOOLS/node_modules/json-stringify-safe/package.json\\nPAI/TOOLS/node_modules/kokoro-js/package.json\\nPAI/TOOLS/node_modules/long/package.json\\nPAI/TOOLS/node_modules/lru-cache/package.json\\nPAI/TOOLS/node_modules/matcher/package.json\\nPAI/TOOLS/node_modules/mdn-data/package.json\\nPAI/TOOLS/node_modules/minipass/package.json\\nPAI/TOOLS/node_modules/minizlib/package.json\\nPAI/TOOLS/node_modules/node-html-parser/package.json\\nPAI/TOOLS/node_modules/nth-check/package.json\\nPAI/TOOLS/node_modules/object-keys/package.json\\nPAI/TOOLS/node_modules/onnxruntime-common/package.json\\nPAI/TOOLS/node_modules/onnxruntime-node/package.json\\nPAI/TOOLS/node_modules/onnxruntime-web/node_modules/onnxruntime-common/package.json\\nPAI/TOOLS/node_modules/onnxruntime-web/package.json\\nPAI/TOOLS/node_modules/openai/package.json\\nPAI/TOOLS/node_modules/parse5/node_modules/entities/package.json\\nPAI/TOOLS/node_modules/parse5/package.json\\nPAI/TOOLS/node_modules/phonemizer/package.json\\nPAI/TOOLS/node_modules/platform/package.json\\nPAI/TOOLS/node_modules/protobufjs/package.json\\nPAI/TOOLS/node_modules/punycode/package.json\\nPAI/TOOLS/node_modules/require-from-string/package.json\\nPAI/TOOLS/node_modules/roarr/package.json\\nPAI/TOOLS/node_modules/saxes/package.json\\nPAI/TOOLS/node_modules/semver-compare/package.json\\nPAI/TOOLS/node_modules/semver/package.json\\nPAI/TOOLS/node_modules/serialize-error/package.json\\nPAI/TOOLS/node_modules/sharp/package.json\\nPAI/TOOLS/node_modules/source-map-js/package.json\\nPAI/TOOLS/node_modules/sprintf-js/package.json\\nPAI/TOOLS/node_modules/standardwebhooks/package.json\\nPAI/TOOLS/node_modules/symbol-tree/package.json\\nPAI/TOOLS/node_modules/tar/package.json\\nPAI/TOOLS/node_modules/tldts-core/package.json\\nPAI/TOOLS/node_modules/tldts/package.json\\nPAI/TOOLS/node_modules/tough-cookie/package.json\\nPAI/TOOLS/node_modules/tr46/package.json\\nPAI/TOOLS/node_modules/ts-algebra/package.json\\nPAI/TOOLS/node_modules/type-fest/package.json\\nPAI/TOOLS/node_modules/typescript/package.json\\nPAI/TOOLS/node_modules/undici-types/package.json\\nPAI/TOOLS/node_modules/undici/package.json\\nPAI/TOOLS/node_modules/w3c-xmlserializer/package.json\\nPAI/TOOLS/node_modules/webidl-conversions/package.json\\nPAI/TOOLS/node_modules/whatwg-mimetype/package.json\\nPAI/TOOLS/node_modules/whatwg-url/package.json\\nPAI/TOOLS/node_modules/xml-name-validator/package.json\\nPAI/TOOLS/node_modules/xmlchars/package.json\\nPAI/TOOLS/node_modules/yallist/package.json\\nPAI/TOOLS/node_modules/yaml/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/code-frame/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/compat-data/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/generator/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-compilation-targets/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-globals/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-module-imports/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-module-transforms/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-plugin-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-string-parser/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-validator-identifier/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helper-validator-option/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/helpers/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/parser/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/plugin-transform-react-jsx-self/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/plugin-transform-react-jsx-source/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/template/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/traverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@babel/types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@esbuild/linux-x64/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint-community/eslint-utils/node_modules/eslint-visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint-community/eslint-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint-community/regexpp/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/config-array/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/config-helpers/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/eslintrc/node_modules/globals/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/eslintrc/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/js/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/object-schema/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@eslint/plugin-kit/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanfs/core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanfs/node/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanfs/types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanwhocodes/module-importer/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@humanwhocodes/retry/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/gen-mapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/remapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/resolve-uri/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/sourcemap-codec/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@jridgewell/trace-mapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@rolldown/pluginutils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@rollup/rollup-linux-x64-gnu/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@rollup/rollup-linux-x64-musl/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/node/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/oxide-linux-x64-gnu/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/oxide-linux-x64-musl/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/oxide/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@tailwindcss/vite/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__core/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__generator/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__template/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/babel__traverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/estree/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/json-schema/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/prop-types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/react-dom/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@types/react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/eslint-plugin/node_modules/ignore/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/eslint-plugin/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/parser/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/project-service/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/scope-manager/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/tsconfig-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/type-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/types/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/typescript-estree/node_modules/minimatch/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/typescript-estree/node_modules/semver/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/typescript-estree/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/visitor-keys/node_modules/eslint-visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@typescript-eslint/visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/@vitejs/plugin-react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/acorn-jsx/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/acorn/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ajv/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ansi-styles/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/argparse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/balanced-match/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/baseline-browser-mapping/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/brace-expansion/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/browserslist/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/callsites/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/caniuse-lite/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/chalk/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/clsx/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/color-convert/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/color-name/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/convert-source-map/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/cross-spawn/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/csstype/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/debug/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/deep-is/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/detect-libc/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/electron-to-chromium/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/enhanced-resolve/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esbuild/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/escalade/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/escape-string-regexp/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-plugin-react-hooks/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-plugin-react-refresh/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-scope/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint-visitor-keys/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/eslint/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/espree/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esquery/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esrecurse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/estraverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/esutils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fast-deep-equal/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fast-json-stable-stringify/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fast-levenshtein/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/fdir/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/file-entry-cache/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/find-up/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/flat-cache/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/flatted/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/framer-motion/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/gensync/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/glob-parent/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/globals/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/graceful-fs/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/has-flag/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ignore/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/import-fresh/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/imurmurhash/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/is-extglob/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/is-glob/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/isexe/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/jiti/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/js-tokens/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/js-yaml/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/jsesc/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json-buffer/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json-schema-traverse/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json-stable-stringify-without-jsonify/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/json5/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/keyv/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/levn/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lightningcss-linux-x64-gnu/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lightningcss-linux-x64-musl/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lightningcss/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/locate-path/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lodash.merge/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/loose-envify/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lru-cache/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/lucide-react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/magic-string/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/minimatch/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/motion-dom/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/motion-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ms/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/nanoid/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/natural-compare/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/node-releases/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/optionator/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/p-limit/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/p-locate/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/parent-module/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/path-exists/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/path-key/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/picocolors/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/picomatch/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/postcss/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/prelude-ls/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/punycode/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/react-dom/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/react-refresh/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/react/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/resolve-from/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/rollup/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/scheduler/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/semver/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/shebang-command/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/shebang-regex/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/source-map-js/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/strip-json-comments/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/supports-color/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tailwind-merge/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tailwindcss/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tapable/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tinyglobby/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/ts-api-utils/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/tslib/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/type-check/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/typescript-eslint/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/typescript/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/update-browserslist-db/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/uri-js/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/vite/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/which/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/word-wrap/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/yallist/package.json\\nPAI/TOOLS/pipeline-monitor-ui/node_modules/yocto-queue/package.json"
       }
     ]
   },
@@ -13811,7 +13811,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "entities",
-      "version": "9.0.0",
+      "version": "8.1.0",
       "description": "Encode & decode XML and HTML entities with ease & speed",
       "licenses": [
         {
@@ -13843,7 +13843,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/entities@9.0.0",
+      "purl": "pkg:npm/entities@8.1.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -13851,7 +13851,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/entities@9.0.0",
+      "bom-ref": "pkg:npm/entities@8.1.0",
       "properties": [
         {
           "name": "SrcFile",
@@ -14844,7 +14844,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "domhandler",
-      "version": "5.0.3",
+      "version": "6.0.1",
       "description": "Handler for htmlparser2 that turns pages into a dom",
       "licenses": [
         {
@@ -14876,7 +14876,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/domhandler@5.0.3",
+      "purl": "pkg:npm/domhandler@6.0.1",
       "externalReferences": [
         {
           "type": "vcs",
@@ -14884,7 +14884,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/domhandler@5.0.3",
+      "bom-ref": "pkg:npm/domhandler@6.0.1",
       "properties": [
         {
           "name": "SrcFile",
@@ -16031,7 +16031,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "domutils",
-      "version": "3.2.2",
+      "version": "4.1.2",
       "description": "Utilities for working with htmlparser2's dom",
       "licenses": [
         {
@@ -16063,7 +16063,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/domutils@3.2.2",
+      "purl": "pkg:npm/domutils@4.1.2",
       "externalReferences": [
         {
           "type": "vcs",
@@ -16071,7 +16071,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/domutils@3.2.2",
+      "bom-ref": "pkg:npm/domutils@4.1.2",
       "properties": [
         {
           "name": "SrcFile",
@@ -16464,7 +16464,7 @@
       "author": "Xiaoyi Shi <ashi009@gmail.com>",
       "group": "",
       "name": "node-html-parser",
-      "version": "7.1.0",
+      "version": "9.0.23",
       "description": "A very fast HTML parser, generating a simplified DOM, with basic element query support.",
       "licenses": [
         {
@@ -16496,19 +16496,19 @@
           }
         }
       ],
-      "purl": "pkg:npm/node-html-parser@7.1.0",
+      "purl": "pkg:npm/node-html-parser@9.0.23",
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/taoqf/node-fast-html-parser"
+          "url": "https://github.com/taoqf/node-html-parser"
         },
         {
           "type": "vcs",
-          "url": "https://github.com/taoqf/node-fast-html-parser.git"
+          "url": "https://github.com/taoqf/node-html-parser.git"
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/node-html-parser@7.1.0",
+      "bom-ref": "pkg:npm/node-html-parser@9.0.23",
       "properties": [
         {
           "name": "SrcFile",
@@ -17780,7 +17780,7 @@
       "author": "Felix Böhm <me@feedic.com> (http://feedic.com)",
       "group": "",
       "name": "css-what",
-      "version": "6.2.2",
+      "version": "8.1.0",
       "description": "a CSS selector parser",
       "licenses": [
         {
@@ -17812,7 +17812,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/css-what@6.2.2",
+      "purl": "pkg:npm/css-what@8.1.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -17820,7 +17820,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/css-what@6.2.2",
+      "bom-ref": "pkg:npm/css-what@8.1.0",
       "properties": [
         {
           "name": "SrcFile",
@@ -17922,7 +17922,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "nth-check",
-      "version": "2.1.1",
+      "version": "3.0.1",
       "description": "Parses and compiles CSS nth-checks to highly optimized functions.",
       "licenses": [
         {
@@ -17954,7 +17954,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/nth-check@2.1.1",
+      "purl": "pkg:npm/nth-check@3.0.1",
       "externalReferences": [
         {
           "type": "vcs",
@@ -17966,7 +17966,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/nth-check@2.1.1",
+      "bom-ref": "pkg:npm/nth-check@3.0.1",
       "properties": [
         {
           "name": "SrcFile",
@@ -18336,7 +18336,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "boolbase",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "description": "two functions: One that returns true, one that returns false",
       "licenses": [
         {
@@ -18368,7 +18368,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/boolbase@1.0.0",
+      "purl": "pkg:npm/boolbase@2.0.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -18380,7 +18380,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/boolbase@1.0.0",
+      "bom-ref": "pkg:npm/boolbase@2.0.0",
       "properties": [
         {
           "name": "SrcFile",
@@ -18409,7 +18409,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "css-select",
-      "version": "5.2.2",
+      "version": "7.0.0",
       "description": "a CSS selector compiler/engine",
       "licenses": [
         {
@@ -18441,7 +18441,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/css-select@5.2.2",
+      "purl": "pkg:npm/css-select@7.0.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -18449,7 +18449,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/css-select@5.2.2",
+      "bom-ref": "pkg:npm/css-select@7.0.0",
       "properties": [
         {
           "name": "SrcFile",
@@ -18615,6 +18615,79 @@
               "technique": "manifest-analysis",
               "confidence": 0.7,
               "value": "/home/<username>/.claude/PAI/TOOLS/node_modules/parse5/package.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "author": "Felix Boehm <me@feedic.com>",
+      "group": "",
+      "name": "entities",
+      "version": "9.0.0",
+      "description": "Encode & decode XML and HTML entities with ease & speed",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause",
+            "url": "https://opensource.org/licenses/BSD-2-Clause",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:npm/entities@9.0.0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/fb55/entities.git"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:npm/entities@9.0.0",
+      "properties": [
+        {
+          "name": "SrcFile",
+          "value": "PAI/TOOLS/node_modules/parse5/node_modules/entities/package.json"
+        },
+        {
+          "name": "SrcFile",
+          "value": "PAI/TOOLS/node_modules/dom-serializer/node_modules/entities/package.json"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        }
+      ],
+      "evidence": {
+        "identity": {
+          "field": "purl",
+          "confidence": 0.7,
+          "methods": [
+            {
+              "technique": "manifest-analysis",
+              "confidence": 0.7,
+              "value": "/home/<username>/.claude/PAI/TOOLS/node_modules/dom-serializer/node_modules/entities/package.json"
             }
           ]
         }
@@ -19121,7 +19194,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "dom-serializer",
-      "version": "2.0.0",
+      "version": "3.2.0",
       "description": "render domhandler DOM nodes to a string",
       "licenses": [
         {
@@ -19153,15 +19226,15 @@
           }
         }
       ],
-      "purl": "pkg:npm/dom-serializer@2.0.0",
+      "purl": "pkg:npm/dom-serializer@3.2.0",
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "git://github.com/cheeriojs/dom-serializer.git"
+          "url": "https://github.com/cheeriojs/dom-serializer.git"
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/dom-serializer@2.0.0",
+      "bom-ref": "pkg:npm/dom-serializer@3.2.0",
       "properties": [
         {
           "name": "SrcFile",
@@ -19181,75 +19254,6 @@
               "technique": "manifest-analysis",
               "confidence": 0.7,
               "value": "/home/<username>/.claude/PAI/TOOLS/node_modules/dom-serializer/package.json"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "author": "Felix Boehm <me@feedic.com>",
-      "group": "",
-      "name": "entities",
-      "version": "4.5.0",
-      "description": "Encode & decode XML and HTML entities with ease & speed",
-      "licenses": [
-        {
-          "license": {
-            "id": "BSD-2-Clause",
-            "url": "https://opensource.org/licenses/BSD-2-Clause",
-            "properties": [
-              {
-                "name": "cdx:license:category",
-                "value": "Permissive"
-              },
-              {
-                "name": "cdx:license:foss",
-                "value": "true"
-              },
-              {
-                "name": "cdx:license:osiApproved",
-                "value": "true"
-              },
-              {
-                "name": "cdx:license:fsfLibre",
-                "value": "true"
-              },
-              {
-                "name": "cdx:license:deprecated",
-                "value": "false"
-              }
-            ]
-          }
-        }
-      ],
-      "purl": "pkg:npm/entities@4.5.0",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git://github.com/fb55/entities.git"
-        }
-      ],
-      "type": "library",
-      "bom-ref": "pkg:npm/entities@4.5.0",
-      "properties": [
-        {
-          "name": "SrcFile",
-          "value": "PAI/TOOLS/node_modules/dom-serializer/node_modules/entities/package.json"
-        },
-        {
-          "name": "cdx:license:category",
-          "value": "Permissive"
-        }
-      ],
-      "evidence": {
-        "identity": {
-          "field": "purl",
-          "confidence": 0.7,
-          "methods": [
-            {
-              "technique": "manifest-analysis",
-              "confidence": 0.7,
-              "value": "/home/<username>/.claude/PAI/TOOLS/node_modules/dom-serializer/node_modules/entities/package.json"
             }
           ]
         }
@@ -21003,7 +21007,7 @@
       "author": "Felix Boehm <me@feedic.com>",
       "group": "",
       "name": "domelementtype",
-      "version": "2.3.0",
+      "version": "3.0.0",
       "description": "all the types of nodes in htmlparser2's dom",
       "licenses": [
         {
@@ -21035,7 +21039,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/domelementtype@2.3.0",
+      "purl": "pkg:npm/domelementtype@3.0.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -21043,7 +21047,7 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:npm/domelementtype@2.3.0",
+      "bom-ref": "pkg:npm/domelementtype@3.0.0",
       "properties": [
         {
           "name": "SrcFile",

@@ -248,6 +248,9 @@ const MODELS: Record<string, ModelSpec> = {
   qwen4xhigh: { key: "qwen4xhigh", label: "Qwen4-35B-A3B xhigh (your-inference-host, eviction-mode)", concurrency: 1, call: (s, u, m) => withRetry(() => callLlamacpp("qwen4_35b_a3b_xhigh", s, u, m), 2) },
   // 2026-12-22: dondon Q5_K_S, reasoning budget 4096, served by the bench_lane router preset of the same name.
   qwen4dondonb4096: { key: "qwen4dondonb4096", label: "Qwen4-35B-A3B dondon Q5_K_S b4096 (your-inference-host, bench_lane)", concurrency: 1, call: (s, u, m) => withRetry(() => callLlamacpp("qwen4_dondon_q5ks_agent_b4096", s, u, m), 2) },
+  // 2026-12-23: ISA-criteria candidates, served by bench_lane router presets of the same name.
+  qwen38b4096: { key: "qwen38b4096", label: "Qwen3.8-27B Q4 b4096 (your-inference-host, bench_lane)", concurrency: 1, call: (s, u, m) => withRetry(() => callLlamacpp("qwen38_27b_b4096", s, u, m), 2) },
+  jackrongrouter: { key: "jackrongrouter", label: "jackrong MTP 9B (your-inference-host, bench_lane)", concurrency: 1, call: (s, u, m) => withRetry(() => callLlamacpp("jackrong_v4_pro_qwen35_9b_mtp", s, u, m), 2) },
   // Fast-tier slot (:11436). jackrongfast is historical: :11436 has served KAT since 2026-09-29.
   // katfast runs 4-wide to match the unit (-np 4 --kv-unified since 2026-09-30), so its ms columns include
   // contention from its own concurrent requests; compare pass^k across models, not latency.

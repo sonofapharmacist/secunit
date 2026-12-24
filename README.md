@@ -27,9 +27,9 @@ bash ~/.claude/secunit/install.sh
 ```
 
 The installer copies the harness into `~/.claude`, merges its config into your existing
-`settings.json` (your own `model`, `permissions`, and theme are left alone — a backup is
-written to `settings.json.secunit-backup`), installs dependencies, and then verifies the
-result. It exits non-zero and tells you what failed if anything didn't land.
+`settings.json` (your own hooks, status line, `model`, `permissions` and theme stay), installs
+dependencies, and then verifies the result. Everything it changes is backed up under
+`~/.claude/.secunit/backups`. It exits non-zero and tells you what failed if anything didn't land.
 
 Then open Claude Code and confirm it loaded:
 
@@ -45,13 +45,18 @@ check that the harness is actually wired up. Then run `/interview` to set up you
 
 ### Updating
 
-> **On 0.8.1 through 0.12.1? Update now.** Those versions weakened Claude Code's auto mode rules on your machine. The [changelog](CHANGELOG.md) explains what happened and how to check the fix.
-
 ```bash
 cd ~/.claude/secunit && git pull && bash install.sh
 ```
 
-This updates secunit's settings. It doesn't replace files you already have, so check the changelog for any code you need to copy over.
+Files you never edited are updated. Files you did edit stay as they are, and you get a list of any
+that this release also changed. To look first, use `bash install.sh --check`. To undo the last update:
+
+```bash
+bash ~/.claude/secunit/install.sh --rollback
+```
+
+If `git pull` fails on a copy from before 0.8.1, delete `~/.claude/secunit` and clone it again.
 
 ---
 

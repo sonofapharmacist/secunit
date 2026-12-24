@@ -25,7 +25,7 @@
  * gate or the push prompt is declined.
  */
 
-import { mkdirSync, cpSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, lstatSync, readlinkSync, chmodSync } from 'fs'
+import { mkdirSync, cpSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, lstatSync, readlinkSync, chmodSync, openSync, readSync, closeSync } from 'fs'
 import { join, dirname } from 'path'
 import { spawnSync } from 'child_process'
 import { tmpdir, homedir } from 'os'
@@ -35,6 +35,8 @@ import { runSemanticLeakScan, PROSE_EXTS, type SemanticFlag } from './SemanticLe
 import { changelogSection, githubRepoSlug } from './lib/changelog-section'
 import { filterSkillRoutingLines } from './lib/skill-routing-filter'
 import { SHIPPED_AUTO_MODE, autoModeProblems } from './lib/auto-mode-policy'
+import { MANIFEST_NAME, serializeManifest } from './lib/secunit-update/manifest'
+import { buildManifest, loadHistory, manifestProblems, recordRelease } from './SecunitManifest'
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -99,9 +101,6 @@ const ALGO_VERSION_LATEST = (() => {
 
 // Skill count set during stage(), used in tip strings
 let stagedSkillCount = 0
-
-// Text file extensions to include in identifier scan
-const TEXT_EXTS = new Set(['.ts', '.js', '.mts', '.mjs', '.md', '.yaml', '.yml', '.json', '.sh', '.toml', '.txt', '.env', '.example', '.log'])
 
 // ── CLI args ─────────────────────────────────────────────────────────────────
 
@@ -493,6 +492,9 @@ function strip(version: string) {
     log(`  ✓ Gardener/ stripped; ${PATH_RENAMES.length} private-named paths renamed; ${off} host-specific Pulse jobs disabled`)
   }
 
+  // --- release-history.json → strip (each release carries it inside its manifest) --
+  rm(join(pai, 'TOOLS', 'release-history.json'))
+
   // --- Private tests → strip (they assert on the private skill-routing config and name work-client skills) --
   for (const test of [['__tests__', 'skill-routing.test.ts'], ['lib', 'tier-inference.test.ts']]) rm(join(pai, 'TOOLS', ...test))
   log('  ✓ private routing tests stripped (skill-routing.test.ts, tier-inference.test.ts)')
@@ -833,11 +835,29 @@ const PERSONAL_PATTERNS: ScanPattern[] = [
   ...PRIV.PRIVATE_PATTERNS,
 ]
 
-// Single file-enumeration helper for every content gate. Returns staged-relative
-// paths whose extension is in `exts`, skipping build output, symlinks, and
-// node_modules. The identifier gate and the semantic leak gate both use this so
-// they cannot drift on what "the staged file set" means.
+/** Text means no NUL byte in the first 8 KiB, the same test git uses. */
+function isTextFile(full: string): boolean {
+  const fd = openSync(full, 'r')
+  try {
+    const buf = Buffer.alloc(8192)
+    return !buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).includes(0)
+  } finally { closeSync(fd) }
+}
+
 function listStagedFiles(exts: Set<string>): string[] {
+  return walkStage((entry) => exts.has(entry.includes('.') ? '.' + entry.split('.').pop()! : ''))
+}
+
+/** Every staged file that isn't binary, whatever its extension: an extension list let a
+ * .sudoers file ship a private username past the identifier gate (finding 96139d57, 2026-12-12). */
+function listStagedTextFiles(): string[] {
+  return walkStage((_entry, full) => isTextFile(full))
+}
+
+// Single file-enumeration walk for every content gate: staged-relative paths that `keep` accepts,
+// skipping build output, symlinks, and node_modules. The identifier gate and the semantic leak gate
+// both go through it, so they can't drift on what "the staged file set" means.
+function walkStage(keep: (entry: string, full: string) => boolean): string[] {
   const out: string[] = []
   function walk(dir: string) {
     for (const entry of readdirSync(dir)) {
@@ -847,8 +867,7 @@ function listStagedFiles(exts: Set<string>): string[] {
       try { st = lstatSync(full) } catch { continue }
       if (st.isSymbolicLink()) continue
       if (st.isDirectory()) { walk(full); continue }
-      const ext = entry.includes('.') ? '.' + entry.split('.').pop()! : ''
-      if (!exts.has(ext)) continue
+      if (!keep(entry, full)) continue
       out.push(full.slice(STAGE_ROOT.length + 1))
     }
   }
@@ -864,7 +883,7 @@ function runIdentifierGate(): { pass: boolean; hits: Hit[] } {
   // (stripped), so it is scanned like every other file. The old self-exemption shipped them.
   const SCAN_WHITELIST = new Set<string>()
 
-  for (const rel of listStagedFiles(TEXT_EXTS)) {
+  for (const rel of listStagedTextFiles()) {
     if (SCAN_WHITELIST.has(rel)) continue
     const full = join(STAGE_ROOT, rel)
     {
@@ -1229,6 +1248,25 @@ function runAutoModeGate(): boolean {
   if (problems.length === 0) { log('  ✓ Auto mode gate: clean'); return true }
   fail(`Auto mode gate: ${problems.length} problem(s)`)
   for (const f of problems) log(`    ${f}`)
+  return false
+}
+
+// ── Manifest gate ─────────────────────────────────────────────────────────────
+//
+// The updater replaces a user's file only when its hash is in the manifest. A wrong manifest would make
+// every install look edited, or worse, so it is checked against the final staged files.
+
+function writeManifest(version: string): void {
+  writeFileSync(join(STAGE_ROOT, MANIFEST_NAME), serializeManifest(buildManifest(STAGE_ROOT, version, loadHistory())), 'utf-8')
+}
+
+function runManifestGate(version: string): boolean {
+  log('\n🧾 Running manifest gate')
+  const lastPublished = JSON.parse(readFileSync(join(CLAUDE_DIR, 'settings.json'), 'utf-8'))?.pai?.version ?? ''
+  const problems = manifestProblems(STAGE_ROOT, version, lastPublished)
+  if (problems.length === 0) { log('  ✓ Manifest gate: clean'); return true }
+  fail(`Manifest gate: ${problems.length} problem(s)`)
+  for (const p of problems.slice(0, 10)) log(`    ${p}`)
   return false
 }
 
@@ -1697,20 +1735,23 @@ async function main() {
 
   strip(version)
   sanitize()
+  writeManifest(version)
 
   const adrOk = runAdrStubGate()
   checkCatalogFreshness() // advisory: warns, never blocks
   const secretOk = runSecretScan()
   const autoModeOk = runAutoModeGate()
+  const manifestOk = runManifestGate(version)
   const { pass: identOk, hits } = runIdentifierGate()
   const { pass: privZoneOk, unlisted } = runPrivateZoneGate()
   const { pass: proseTipOk, flagged } = await runProseTipGate()
 
-  if (!adrOk || !secretOk || !autoModeOk || !identOk || !privZoneOk || !proseTipOk) {
+  if (!adrOk || !secretOk || !autoModeOk || !manifestOk || !identOk || !privZoneOk || !proseTipOk) {
     fail(`\nRelease gate FAILED`)
     fail(`  ADR stub gate: ${adrOk ? 'pass' : 'FAIL'}`)
     fail(`  SecretScan: ${secretOk ? 'pass' : 'FAIL'}`)
     fail(`  Auto mode gate: ${autoModeOk ? 'pass' : 'FAIL'}`)
+    fail(`  Manifest gate: ${manifestOk ? 'pass' : 'FAIL'}`)
     fail(`  Identifier gate: ${identOk ? 'pass' : `FAIL (${hits.length} hits)`}`)
     fail(`  Private-zone gate: ${privZoneOk ? 'pass' : `FAIL (${unlisted.length} unlisted)`}`)
     fail(`  Prose-tip gate: ${proseTipOk ? 'pass' : `FAIL (${flagged.length} flagged)`}`)
@@ -1747,6 +1788,7 @@ async function main() {
 
   const pushed = pushToForgejo(version)
   if (pushed) {
+    recordRelease(STAGE_ROOT)  // before the version stamp: the next release checks one against the other
     recordReleasedVersion(version, bumps.algorithmVersion)
     createGitHubRelease(version)  // last step; reads the staged CHANGELOG.md, so before rm(STAGE_ROOT)
     rm(STAGE_ROOT)

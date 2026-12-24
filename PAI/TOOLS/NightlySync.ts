@@ -35,7 +35,8 @@ const NOTIFY_URL = process.env.PAI_NOTIFY_URL ?? 'http://localhost:31337/notify'
 const REMOTE = 'origin'
 const BRANCH = 'main'
 // Committed only after a deliberate review, never by the nightly job.
-const HELD = ['settings.json', 'hooks/security', 'hooks/*.hook.ts', 'hooks/*.hook.sh', 'hooks/__tests__', 'PAI/USER/SECURITY']
+// The push gate is held with its config: an unreviewed edit here could widen or disable the scan.
+const HELD = ['.githooks', '.gitleaks-push.toml', 'settings.json', 'hooks/security', 'hooks/*.hook.ts', 'hooks/*.hook.sh', 'hooks/__tests__', 'PAI/USER/SECURITY']
 const EXCLUDE = HELD.map(p => `:!${p}`)
 
 interface GitResult { ok: boolean; out: string }
@@ -146,6 +147,11 @@ export async function sync(): Promise<string | null> {
 
   const add = git('add', '-A', '--', '.', ...EXCLUDE)
   if (!add.ok) return `git add failed: ${add.out.slice(-300)}`
+  // The excludes above only keep `git add` off held paths; a held file already staged when the job
+  // started would still ride along in the commit. Drop them from the index (mixed reset, so the
+  // edits stay on disk) and refuse to commit if that fails rather than push unreviewed content.
+  const unstage = git('reset', '-q', '--', ...HELD)
+  if (!unstage.ok) return `could not unstage held paths, so nothing was committed: ${unstage.out.slice(-300)}`
   if (!git('diff', '--cached', '--quiet').ok) {
     const commit = git('commit', '-q', '-m', `chore: nightly auto-commit of ~/.claude from ${hostname()} (git add -A; contents vary)`)
     if (!commit.ok) return `commit failed: ${commit.out.slice(-300)}`

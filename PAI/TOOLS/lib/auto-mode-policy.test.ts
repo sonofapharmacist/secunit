@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { describe, expect, test } from 'bun:test'
+import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { SHIPPED_AUTO_MODE, autoModeProblems } from './auto-mode-policy'
+import { mergeSettings } from './secunit-update/settings-merge'
 
 const CURL = 'Running bun, bunx, git, curl, wrangler, and standard CLI tools is safe in this trusted workspace'
 const THIRD_PARTY = 'Source control: github.com/danielmiessler'
@@ -20,19 +20,12 @@ describe('autoModeProblems', () => {
     expect(autoModeProblems({ autoMode: { ...SHIPPED_AUTO_MODE, soft_deny: [] } }).join()).toContain('autoMode.soft_deny'))
 })
 
-// Runs the real merge script embedded in install.sh, not a copy of it.
-describe('install.sh autoMode repair', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'automode-'))
-  afterAll(() => rmSync(dir, { recursive: true, force: true }))
-  const script = /<< 'PYEOF'\n([\s\S]*?)\nPYEOF/.exec(readFileSync(join(import.meta.dir, '..', '..', 'install.sh'), 'utf-8'))![1]
-  const merge = (user: object) => {
-    const dest = join(dir, 'dest.json'), tmpl = join(dir, 'tmpl.json')
-    writeFileSync(dest, JSON.stringify(user))
-    writeFileSync(tmpl, JSON.stringify({ autoMode: SHIPPED_AUTO_MODE }))
-    const r = Bun.spawnSync(['python3', '-', dest, tmpl], { stdin: Buffer.from(script), stdout: 'pipe', stderr: 'pipe' })
-    if (r.exitCode !== 0) throw new Error(r.stderr.toString())
-    return JSON.parse(readFileSync(dest, 'utf-8')).autoMode
-  }
+// The updater's merge, run against what every published release really shipped.
+describe('autoMode repair on update', () => {
+  const history = join(import.meta.dir, '..', 'release-history.json')
+  if (!existsSync(history)) return // not part of a public release
+  const shipped = JSON.parse(readFileSync(history, 'utf-8')).settings
+  const merge = (user: object) => mergeSettings({ pai: { version: '0.12.1' }, ...user }, { autoMode: SHIPPED_AUTO_MODE }, shipped, null).settings.autoMode as object
 
   test('seeds the shipped block when absent', () => expect(merge({})).toEqual(SHIPPED_AUTO_MODE))
   test('removes retired entries, keeps the user\'s, restores $defaults', () =>

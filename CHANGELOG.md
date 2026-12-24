@@ -4,7 +4,28 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
-## [Unreleased]
+## [0.13.0] — 2026-12-23
+
+**Updating now works.** Until this release, rerunning `install.sh` left secunit's code as it was, even though the version number changed. This brings your install fully up to date, from 0.8.1 or later:
+
+```bash
+cd ~/.claude/secunit && git pull && bash install.sh
+```
+
+Files you never edited are updated. Files you edited stay, and you get a list of any that this release also changed. If one of those is a security hook, the updater says so separately, because our fix isn't active until you merge it.
+
+### Added
+- `bash install.sh --check` shows what an update would change, and writes nothing.
+- `bash install.sh --rollback` undoes the last update, settings included.
+- Every update makes its own backup in `~/.claude/.secunit/backups`. If an update fails or is interrupted, your previous version is restored.
+
+### Fixed
+- **The installer no longer replaces your own hooks and status line.** Earlier versions did, and running the installer twice also lost the backup. If yours went missing, look in `~/.claude/settings.json.secunit-backup`.
+- Files that a release drops are now removed, unless you edited them.
+- The installer no longer needs Python.
+
+### Security
+- `node-html-parser` updated to 9.0.23, which clears two Grype HIGH advisories (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr).
 
 ---
 

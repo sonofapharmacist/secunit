@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 /**
- * NightLane.ts — overnight, test-gated coding on your-inference-host with Qwen3.8-27B.
+ * NightLane.ts — overnight, test-gated coding on your-inference-host with a local model (night-lane.yaml serve_script).
  *
  * 00:00 Pulse runs `start`, which spawns a detached `night`: the nightly code review (prod still up),
  * then the planner (Planner.ts: a Sonnet session turns new findings into proven tasks), then `run`.
  * `run` evicts prod on your-inference-host, starts
- * one Qwen3.8 server per V100, drains the queue through Qwen Code containers (agent egress: the
+ * one lane server per V100, drains the queue through Qwen Code containers (agent egress: the
  * model servers only), grades each task offline, retries a failure once with what went wrong, restores prod and verifies it, and writes
  * MEMORY/STATE/night-lane/<date>.json for the 07:02 digest. Patches are never applied here.
  *
@@ -69,12 +69,16 @@ const DEADMAN_ARM = "/usr/local/sbin/nightlane-deadman-arm";
 interface Config {
   repos: string[]; window_end: string; deadman_after_end_min: number; ssh_host: string;
   servers: Array<{ gpu: number; port: number }>; model_alias: string; max_snapshot_mb: number;
+  serve_script: string; // your-inference-host/<name>.sh that starts one lane server: "<script> GPU PORT"
   prod_ports: number[];
   review_repos: Record<string, string>; // nightly-review label -> repo path; the planner reads findings by label
 }
 const expand = (p: string) => resolve(p.replace(/^~(?=$|\/)/, HOME));
 function config(): Config {
-  return Bun.YAML.parse(readFileSync(join(PAI, "USER", "Config", "night-lane.yaml"), "utf-8")) as Config;
+  const cfg = Bun.YAML.parse(readFileSync(join(PAI, "USER", "Config", "night-lane.yaml"), "utf-8")) as Config;
+  if (!/^[\w.-]+\.sh$/.test(String(cfg.serve_script ?? "")) || !existsSync(join(HERE, "inference-host", cfg.serve_script)))
+    throw new Error(`night-lane.yaml serve_script must name a script in NightLane/your-inference-host/, got "${cfg.serve_script}"`);
+  return cfg;
 }
 
 const argv = process.argv.slice(2);
@@ -343,7 +347,9 @@ async function night() {
 function deploy(cfg: Config) {
   const mk = ssh(cfg, "mkdir -p ~/night-lane");
   if (!mk.ok) throw new Error(`ssh ${cfg.ssh_host}: ${mk.err.trim()}`);
-  const scp = sh(["scp", "-q", "-o", "BatchMode=yes", join(HERE, "inference-host", "q38-serve.sh"), `${cfg.ssh_host}:night-lane/`]);
+  // Every serve script ships, so switching serve_script back (rollback) needs no other step.
+  const serve = ["q38-serve.sh", "qwen4-serve.sh"].map((f) => join(HERE, "inference-host", f));
+  const scp = sh(["scp", "-q", "-o", "BatchMode=yes", ...serve, `${cfg.ssh_host}:night-lane/`]);
   if (!scp.ok) throw new Error(`scp: ${scp.err.trim()}`);
   ssh(cfg, "chmod +x ~/night-lane/*.sh");
   // restore.sh runs as root, so it is installed root-owned (by hand, with GP's sudo) where this lane can't
@@ -672,7 +678,7 @@ async function runNight(planner?: PlannerReport) {
     if (!stop.ok) throw new Error(`evict: ${stop.err.trim()}`);
     await Bun.sleep(5000);
     for (const s of cfg.servers) {
-      const r = ssh(cfg, `~/night-lane/q38-serve.sh ${s.gpu} ${s.port}`);
+      const r = ssh(cfg, `~/night-lane/${cfg.serve_script} ${s.gpu} ${s.port}`);
       if (!r.ok) throw new Error(`launch gpu ${s.gpu}: ${r.err.trim()}`);
     }
     const up = await waitFor(async () => {

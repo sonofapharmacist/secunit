@@ -100,7 +100,7 @@ export function stagedProblem(t: Partial<StagedTask>, allowedRepos: string[], fi
   return null;
 }
 
-const PROMPT = (findings: Finding[], repoByLabel: Record<string, string>, stage: string, examples: string[]) => `You are the night-lane planner. A local coding model (Qwen3.8-27B in a sandbox, no network) works through a queue of tasks overnight. Each task is graded by HIDDEN acceptance tests the model never sees. Your job: turn suitable code-review findings below into tasks, by writing files into ${stage}. You can read any file; you can write only under ${stage}. You have no shell, so you cannot run anything; the harness will check your work by running it.
+const PROMPT = (findings: Finding[], repoByLabel: Record<string, string>, stage: string, examples: string[]) => `You are the night-lane planner. A local coding model (in a sandbox, no network) works through a queue of tasks overnight. Each task is graded by HIDDEN acceptance tests the model never sees. Your job: turn suitable code-review findings below into tasks, by writing files into ${stage}. You can read any file; you can write only under ${stage}. You have no shell, so you cannot run anything; the harness will check your work by running it.
 
 ## Which findings are suitable
 Take a finding only if ALL hold:

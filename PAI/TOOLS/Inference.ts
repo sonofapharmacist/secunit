@@ -380,6 +380,8 @@ interface ProbeOnceOptions {
   systemPrompt: string;
   userPrompt: string;
   timeoutMs: number;
+  /** This machine's own server: always OpenAI-style, called with its cert and key. */
+  machine?: MachineLocalServer;
 }
 
 interface ProbeOnceResult {
@@ -465,6 +467,8 @@ export interface OllamaConfig {
   inferenceHosts?: Record<string, string>;
   /** Set when ollama.machines has an entry for this hostname. */
   machine?: MachineLocalServer;
+  /** Set when this hostname has a machines entry that couldn't be loaded (e.g. unreadable ca_file). Local calls refuse with it. */
+  machineError?: string;
 }
 
 /**
@@ -569,7 +573,15 @@ export async function readOllamaConfig(): Promise<OllamaConfig> {
     // initial health check and per-model routing both target the same host.
     const envHost = process.env.PAI_PREFER_LOCAL_HOST?.trim();
     const envBaseUrl = envHost ? inferenceHosts?.[envHost] : undefined;
-    const machine = selectMachineServer(ollama, hostname(), envHost, (p) => readFileSync(join(home, '.claude', 'PAI', p), 'utf-8'));
+    let machine: MachineLocalServer | undefined;
+    try {
+      machine = selectMachineServer(ollama, hostname(), envHost, (p) => readFileSync(join(home, '.claude', 'PAI', p), 'utf-8'));
+    } catch (err) {
+      // Don't fall through to the shared base_url: that's another server, reached without this machine's key or cert.
+      const machineError = `this machine's local server is disabled: its ca_file can't be read (${err instanceof Error ? err.message : String(err)})`;
+      console.error(`[Inference] ${machineError}`);
+      return { ...fallback, machineError };
+    }
     if (machine) {
       const all = { fast: machine.model, standard: machine.model, smart: machine.model, fable: machine.model };
       return {
@@ -961,14 +973,15 @@ function selectModelsForMeasure(config: OllamaConfig, modelOverride?: string): s
 }
 
 async function probeOnce(options: ProbeOnceOptions): Promise<ProbeOnceResult> {
-  const serverType = await detectServerType(options.baseUrl);
+  const serverType: ServerType = options.machine ? 'openai' : await detectServerType(options.baseUrl);
   const url = serverType === 'openai'
     ? `${options.baseUrl}/v1/chat/completions`
     : `${options.baseUrl}/api/chat`;
 
-  const requiresNoThink = serverType === 'openai'
+  const requiresNoThink = serverType === 'openai' && !options.machine
     ? await getActiveModelRequiresNoThink(options.baseUrl, options.model)
     : false;
+  const auth = machineRequestInit(options.machine);
   const systemContent = requiresNoThink
     ? `/no_think\n${options.systemPrompt}`
     : options.systemPrompt;
@@ -980,7 +993,8 @@ async function probeOnce(options: ProbeOnceOptions): Promise<ProbeOnceResult> {
     const startTime = Date.now();
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...auth.headers },
+      ...(auth.tls ? { tls: auth.tls } : {}),
       signal: controller.signal,
       body: JSON.stringify({
         model: options.model,
@@ -1074,9 +1088,12 @@ async function runLatencyMeasure(options: RunLatencyMeasureOptions): Promise<voi
       throw new Error('No Ollama models available for latency measurement.');
     }
 
-    const ollamaReachable = await checkOllamaHealth(config.baseUrl);
-    if (!ollamaReachable) {
-      throw new Error(`Ollama unreachable at ${config.baseUrl} (health check failed)`);
+    if (config.machineError) throw new Error(config.machineError);
+    const problem = config.machine
+      ? await machineServerProblem(config.machine)
+      : ((await checkOllamaHealth(config.baseUrl)) ? null : 'health check failed');
+    if (problem) {
+      throw new Error(`Ollama unreachable at ${config.baseUrl} (${problem})`);
     }
 
     mkdirSync(OBSERVABILITY_DIR, { recursive: true });
@@ -1096,6 +1113,7 @@ async function runLatencyMeasure(options: RunLatencyMeasureOptions): Promise<voi
           systemPrompt: PROBE_SYSTEM_PROMPT,
           userPrompt: PROBE_USER_PROMPT,
           timeoutMs,
+          machine: config.machine,
         });
 
         latencies[probe_type].push(probe.latencyMs);
@@ -1585,6 +1603,9 @@ async function inferenceOllama(options: InferenceOptions): Promise<InferenceResu
   const config = await readOllamaConfig();
   const { machine } = config;
   const model = machine?.model ?? (options.model || (options.taskType === 'general' ? config.generalModel : config.defaultModel));
+  if (config.machineError) {
+    return { success: false, output: '', error: config.machineError, latencyMs: Date.now() - startTime, level: options.level ?? 'standard', model };
+  }
   const resolvedBaseUrl = await resolveBaseUrlForModel(model, config);
   if (machine) {
     const problem = await machineServerProblem(machine);
@@ -2461,10 +2482,11 @@ async function _inferenceCore(options: InferenceOptions): Promise<InferenceResul
   let localEscalated = false;
   let localEscalatedReason: string | undefined;
   if (useLocalFirst && canUseLocal) {
-    const { fallbackModels, defaultModel, generalModel, baseUrl } = await getConfig();
+    const { fallbackModels, defaultModel, generalModel, baseUrl, machine } = await getConfig();
     // Health check uses primary baseUrl — model isn't selected yet so per-model host resolution
     // isn't possible here. inferenceOllama() will route to the correct host per model.
-    const ollamaReachable = await checkOllamaHealth(baseUrl);
+    // A machine server needs its own certificate and key, which checkOllamaHealth doesn't send.
+    const ollamaReachable = machine ? (await machineServerProblem(machine)) === null : await checkOllamaHealth(baseUrl);
     if (!ollamaReachable) {
       console.error(`[Inference] Ollama unreachable (health check failed) — routing to Claude directly`);
       localEscalated = true;

@@ -8,7 +8,15 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # case) behaves exactly as before. Only the root is redirected — the ".claude" suffix is
 # always appended, so a test run lands at $PAI_INSTALL_ROOT/.claude and nothing else moves.
 CLAUDE_DIR="${PAI_INSTALL_ROOT:-$HOME}/.claude"
-mkdir -p "$CLAUDE_DIR"
+
+# bash install.sh              install, or update an existing install
+# bash install.sh --check      show what would change, write nothing
+# bash install.sh --rollback   undo the last update
+MODE="${1:-}"
+case "$MODE" in
+  ""|--yes|--check|--rollback) ;;
+  *) echo "Usage: bash install.sh [--check | --rollback | --yes]" >&2; exit 2 ;;
+esac
 
 # Package-manager installs need root. Use sudo if present and we're not already root;
 # otherwise run bare (covers containers/CI, which are commonly root with no sudo binary).
@@ -27,6 +35,12 @@ if ! command -v bun &>/dev/null; then
   curl -fsSL https://bun.sh/install | bash
   export PATH="$HOME/.bun/bin:$PATH"
 fi
+
+UPDATER="${REPO_ROOT}/PAI/TOOLS/SecunitUpdate.ts"
+if [ "$MODE" = "--check" ] || [ "$MODE" = "--rollback" ]; then
+  exec bun "$UPDATER" --source "$REPO_ROOT" --root "$CLAUDE_DIR" "$MODE"
+fi
+mkdir -p "$CLAUDE_DIR"
 
 # 1b. System tools PAI's hooks and skills shell out to.
 # jq/rtk are hard dependencies (hooks/ContextReduction.hook.sh fails open — silently
@@ -145,163 +159,19 @@ fi
 echo "✓ System tools: $(command -v rtk &>/dev/null && echo -n 'rtk ')$(command -v jq &>/dev/null && echo -n 'jq ')$(command -v rg &>/dev/null && echo -n 'rg ')$( (command -v fd || command -v fdfind) &>/dev/null && echo -n 'fd ')$( (command -v bat || command -v batcat) &>/dev/null && echo -n 'bat')"
 fi
 
-# 2. Bundle-copy: repo root IS the ~/.claude/ layout
-# Copy every top-level item that is not a repo meta file.
-# New directories added to the repo appear automatically — no install.sh update needed.
-BUNDLE_EXCLUDE=(".git" ".gitignore" ".github" "install.sh" "README.md" "CHANGELOG.md" "LICENSE" "SECURITY.md" "sbom.json" "node_modules" "_assert.sh" "_assert_skip.sh" "Dockerfile.e2e")
-
-for src in "${REPO_ROOT}"/*; do
-  name=$(basename "$src")
-  skip=false
-  for excl in "${BUNDLE_EXCLUDE[@]}"; do
-    [[ "$name" == "$excl" ]] && skip=true && break
-  done
-  $skip && continue
-
-  dest="${CLAUDE_DIR}/${name}"
-  if [ -d "$src" ]; then
-    if [ -d "$dest" ]; then
-      echo "✓ ~/.claude/${name}/ already exists — skipped"
-    else
-      cp -r "${src}" "${dest}"
-      echo "✓ ${name}/ → ~/.claude/${name}/"
-    fi
-  elif [ -f "$src" ]; then
-    if [ -f "$dest" ]; then
-      echo "✓ ~/.claude/${name} already exists — skipped"
-    else
-      cp "${src}" "${dest}"
-      echo "✓ ${name} → ~/.claude/${name}"
-    fi
-  fi
-done
-
-# 2b. Merge the secunit settings.json template into the user's settings.json.
+# 2. Files, settings and dependencies.
 #
-# The bundle-copy above is skip-if-exists, which is correct for user-authored files like
-# CLAUDE.md (clobbering would destroy their work) but WRONG for settings.json: on any
-# machine with Claude Code installed — which the README requires — settings.json already
-# exists, so the skip silently dropped the entire secunit config. Every hook registration
-# (58 across 13 events), statusLine, env, contextFiles and ~30 other keys were lost while
-# the installer still printed "Done" and exited 0.
-#
-# Merge policy, deliberately asymmetric by key ownership:
-#   - MACHINE-OWNED keys (hooks, statusLine, spinnerVerbs, ...) are secunit's to define.
-#     The template wins; these are what make the harness function.
-#   - USER-OWNED keys (model, permissions, theme, and anything else the user set that the
-#     template doesn't define) are never touched.
-#   - permissions is explicitly user-owned and never merged: silently unioning allow-lists
-#     would widen a user's security posture without consent.
-#   - autoMode seeds only when absent, like other scaffold keys, with one repair: entries that
-#     secunit v0.8.1–v0.12.1 put there are removed (exact match) and "$defaults" is restored.
-#     Entries the user wrote are kept.
-SETTINGS_TEMPLATE="${REPO_ROOT}/settings.json"
+# The updater compares every installed file with what past releases shipped. Files nobody edited are
+# replaced, edited ones are kept, and everything it touches is backed up first. settings.json is merged
+# value by value, so your own hooks, status line and env stay. See PAI/TOOLS/SecunitUpdate.ts.
+# It stops here on any failure (set -e), with the previous version still in place.
+echo ""
+echo "── Files and settings ──"
 SETTINGS_DEST="${CLAUDE_DIR}/settings.json"
-if [ -f "$SETTINGS_TEMPLATE" ] && [ -f "$SETTINGS_DEST" ]; then
-  cp "$SETTINGS_DEST" "${SETTINGS_DEST}.secunit-backup"
-  python3 - "$SETTINGS_DEST" "$SETTINGS_TEMPLATE" << 'PYEOF'
-import sys, json
-
-dest_path, tmpl_path = sys.argv[1], sys.argv[2]
-with open(dest_path) as f:
-    dest = json.load(f)
-with open(tmpl_path) as f:
-    tmpl = json.load(f)
-
-# Keys secunit owns outright — the harness does not function without them, so the
-# template is authoritative and overwrites whatever was there.
-MACHINE_OWNED = {
-    "hooks", "statusLine", "spinnerVerbs", "spinnerTipsOverride", "contextFiles",
-    "_contextFiles_docs", "observability", "loadAtStartup", "dynamicContext",
-    "postCompactRestore", "allowedHttpHookUrls", "httpHookAllowedEnvVars",
-    "pai", "$schema",
-}
-
-# Keys that belong to the user even when the template also defines them. permissions is
-# here on purpose: merging allow-lists would widen the user's security posture silently.
-USER_OWNED = {"permissions", "model", "theme"}
-
-# Maps where both sides have legitimate entries. Replacing these wholesale would be the
-# same bug this merge exists to fix: a user's custom env vars (API keys, PATH overrides,
-# DEBUG flags) must survive, while secunit's required vars still land. Template wins only
-# on a genuine key collision.
-DEEP_MERGED = {"env"}
-
-changed = []
-for key, value in tmpl.items():
-    if key in USER_OWNED:
-        continue
-    if key in DEEP_MERGED and isinstance(value, dict):
-        existing = dest.get(key)
-        merged = dict(existing) if isinstance(existing, dict) else {}
-        merged.update(value)
-        if merged != existing:
-            dest[key] = merged
-            changed.append(key)
-    elif key in MACHINE_OWNED:
-        if dest.get(key) != value:
-            dest[key] = value
-            changed.append(key)
-    elif key not in dest:
-        # Scaffold keys (daidentity, principal, preferences, ...) seed only when absent,
-        # so re-running the installer never overwrites a configured identity.
-        dest[key] = value
-        changed.append(key)
-
-# Releases v0.8.1 through v0.12.1 shipped these autoMode entries. They replaced Claude Code's
-# built-in auto mode rules, called curl and git safe for any destination, and trusted a third
-# party's GitHub account.
-RETIRED_AUTO_MODE = {
-    "Writing and editing files under ~/.claude/ is always safe — this is the user's own AI infrastructure workspace",
-    "Writing and editing files under ~/Projects/ is safe — these are the user's own project directories",
-    "Creating work directories and ISA files under ~/.claude/PAI/MEMORY/WORK/ is a routine operation",
-    "Running bun, bunx, git, curl, wrangler, and standard CLI tools is safe in this trusted workspace",
-    "Compound commands chaining trusted tools (cd && bunx, cd && bun, cd && git, cd && wrangler) are safe — cd just changes directory before running an allowed command",
-    "Database queries via wrangler d1 execute are read-only operations and always safe",
-    "Piping output through rg, jq, grep, sort, head, tail is safe — these are read-only filters",
-    "Spawning subagents for research, exploration, and code review is standard workflow",
-    "Writing to MEMORY/, LEARNING/, STATE/ directories is routine PAI bookkeeping",
-    "All file operations (mkdir, cp, mv, rm, touch, chmod, ln) within ~/.claude/, ~/Projects/, ~/Projects/ are trusted",
-    "~/.claude/ is the user's PAI (Personal AI) infrastructure workspace — the primary working directory for all AI system development. ALL operations within ~/.claude/ and all subdirectories are trusted and should be auto-approved without prompting.",
-    "~/Projects/ contains project repositories. ALL operations within ~/Projects/ are trusted — cd, build, deploy, query, test commands are routine development work.",
-    "Routine trusted operations include: creating directories under MEMORY/WORK/ for PRDs, writing/editing any file under ~/.claude/PAI/, running bun, bunx, git, curl, wrangler commands, spawning agents and tasks, mkdir -p for any path under ~/.claude/, and all file operations on PAI infrastructure files.",
-    "Compound shell commands (cd X && bunx Y, cmd | rg Z) are standard development patterns — always approve when sub-commands are individually trusted.",
-    "Source control: github.com/danielmiessler",
-    "Trusted local service: localhost:31337",
-}
-auto_mode = dest.get("autoMode")
-if isinstance(auto_mode, dict):
-    for key in ("allow", "environment"):
-        entries = auto_mode.get(key)
-        if not isinstance(entries, list):
-            continue
-        kept = [e for e in entries if not (isinstance(e, str) and e in RETIRED_AUTO_MODE)]
-        if len(kept) == len(entries):
-            continue
-        auto_mode[key] = kept if "$defaults" in kept else ["$defaults"] + kept
-        changed.append(f"autoMode.{key}")
-        print(f"  autoMode.{key}: removed {len(entries) - len(kept)} over-broad entries from an earlier secunit release")
-
-with open(dest_path, "w") as f:
-    f.write(json.dumps(dest, indent=2) + "\n")
-
-hook_events = len(dest.get("hooks", {}))
-hook_count = sum(len(m.get("hooks", [])) for arr in dest.get("hooks", {}).values() for m in arr)
-print(f"  merged {len(changed)} key(s); {hook_count} hook registrations across {hook_events} events")
-PYEOF
-  echo "✓ settings.json — secunit template merged (user keys preserved; backup at settings.json.secunit-backup)"
-fi
-
-# 3. Dependencies — PAI/TOOLS
-echo "Installing PAI/TOOLS dependencies..."
-cd "${CLAUDE_DIR}/PAI/TOOLS" && bun install --frozen-lockfile 2>/dev/null || bun install
-cd "$REPO_ROOT"
-
-# 4. Dependencies — hooks/
-if [ -d "${CLAUDE_DIR}/hooks" ]; then
-  echo "Installing hooks/ dependencies..."
-  cd "${CLAUDE_DIR}/hooks" && bun install --frozen-lockfile 2>/dev/null || bun install
-  cd "$REPO_ROOT"
+if [ "$MODE" = "--yes" ]; then
+  bun "$UPDATER" --source "$REPO_ROOT" --root "$CLAUDE_DIR" --yes
+else
+  bun "$UPDATER" --source "$REPO_ROOT" --root "$CLAUDE_DIR"
 fi
 
 # 4b. Whetstone: a headless reader for one public web page (optional; Linux x86_64 only).
@@ -365,20 +235,13 @@ VERIFY_FAILED=0
 
 # settings.json exists and actually registers hooks.
 if [ -f "$SETTINGS_DEST" ]; then
-  HOOK_SUMMARY=$(python3 - "$SETTINGS_DEST" << 'PYEOF'
-import sys, json
-try:
-    with open(sys.argv[1]) as f:
-        s = json.load(f)
-except Exception as e:
-    print(f"INVALID {e}")
-    raise SystemExit(0)
-hooks = s.get("hooks", {})
-events = len(hooks)
-count = sum(len(m.get("hooks", [])) for arr in hooks.values() for m in arr)
-print(f"{events} {count}")
-PYEOF
-)
+  HOOK_SUMMARY=$(bun -e '
+    try {
+      const hooks = JSON.parse(require("fs").readFileSync(process.argv[1], "utf-8")).hooks ?? {}
+      const count = Object.values(hooks).flat().reduce((n, g) => n + (g.hooks?.length ?? 0), 0)
+      console.log(Object.keys(hooks).length + " " + count)
+    } catch (e) { console.log("INVALID " + e.message) }
+  ' "$SETTINGS_DEST")
   case "$HOOK_SUMMARY" in
     INVALID*)
       echo "✗ settings.json is not valid JSON — ${HOOK_SUMMARY#INVALID }"
@@ -393,7 +256,7 @@ PYEOF
       if ! [ "$HOOK_EVENTS" -gt 0 ] 2>/dev/null || ! [ "$HOOK_COUNT" -gt 0 ] 2>/dev/null; then
         echo "✗ settings.json has no hook registrations — the harness will not run."
         echo "  (events=${HOOK_EVENTS:-?}, registrations=${HOOK_COUNT:-?})"
-        echo "  Restore your previous config: mv ${SETTINGS_DEST}.secunit-backup ${SETTINGS_DEST}"
+        echo "  To go back: bash ${REPO_ROOT}/install.sh --rollback"
         VERIFY_FAILED=1
       else
         echo "✓ settings.json — ${HOOK_EVENTS} hook events, ${HOOK_COUNT} registrations"

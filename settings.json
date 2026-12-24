@@ -113,7 +113,6 @@
     ],
     "defaultMode": "default"
   },
-  "model": "opus",
   "hooks": {
     "PreToolUse": [
       {
@@ -1329,7 +1328,7 @@
     "voiceClone": ""
   },
   "pai": {
-    "version": "0.12.2",
+    "version": "0.13.0",
     "algorithmVersion": "8.0.0",
     "repoUrl": "https://github.com/sonofapharmacist/secunit"
   },

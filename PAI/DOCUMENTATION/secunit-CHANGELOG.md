@@ -4,6 +4,17 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- The update check now runs on macOS in CI. Releases 0.8.1 to 0.12.0 can't be installed on a Mac, because two broken links in them stop the installer partway. 0.12.1 and later install normally. If an older install stopped partway on your Mac, please open an issue. We haven't tested updating from that half-finished state yet.
+- CI runs once per release, not twice.
+
+### Removed
+- `PAI/DOCUMENTATION/ForkArchitectureCatalog.md`. It repeated the deep dive and went stale between releases. Its account of release containment and the fork's deliberate removals now lives in `secunit-DeepDive.md`, along with pointers to the decision records worth reading first.
+
+---
+
 ## [0.13.0] — 2026-12-23
 
 **Updating now works.** Until this release, rerunning `install.sh` left secunit's code as it was, even though the version number changed. This brings your install fully up to date, from 0.8.1 or later:

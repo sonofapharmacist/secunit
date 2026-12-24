@@ -96,6 +96,12 @@ inconsistencies before they're committed.
 
 **Architecture Decision Records.** `ArchitectureSummaryGenerator.ts` detects structural threshold changes — algorithm version bumps, new subsystems, new pipeline domains — and writes a stub ADR to `DOCUMENTATION/Decisions/`. Stubs block release: `release.ts` scans for `status: stub` before push, exits 1 if any exist. `DOCUMENTATION/Decisions/` ships with secunit; the reasoning behind architectural choices lives in the repository alongside the code.
 
+**One way out.** `~/.claude` holds identity, contacts, business context and full conversation history, so the only sanctioned path to anything public is `release.ts`. It clones the live tree, deletes the private zones, sanitizes identifiers, and hard-fails on a secret, a personal identifier, a stubbed ADR, a bad `autoMode` block or a manifest mismatch. A local model runs a semantic leak pass on top as an advisory. `_`-prefixed skills are private by naming convention, and the release refuses any staged skill that isn't on its allow-list. An earlier write-time containment hook was retired in favour of this single release-time enforcer (`containment-enforcement-consolidation`).
+
+**Subtraction as architecture.** Several decision records are removals, and they're the most opinionated part of the fork. `system-prompt-retirement` makes CLAUDE.md the only authored top instruction layer. `launcher-retirement` makes bare `claude` the only supported launch path. `containment-enforcement-consolidation` is the one above. `nooa-pass-by-reference` is a deliberate *defer*, not a reject: the cost evidence was strong, but it hadn't been measured on a PAI-shaped workload.
+
+**Where to start in `Decisions/`:** `algorithm-v8-harness-first` (why the doctrine shrank and hooks took over), `auto-mode-defaults-and-release-gate` (the 0.12.2 auto mode fix), `model-routing-policy` and `threat-model-tier-0-routing` (how work gets routed between models), `new-subsystem-observability-system` and `new-pipeline-domain-doc-integrity` (the self-audit loop).
+
 **ISA crash recovery.** The ISA (Ideal State Artifact) is a per-session document tracking
 goal, phase, and open verification criteria — the Algorithm's single source of truth. It survives
 connection drops, context compaction, and token limits; sessions resume mid-phase without

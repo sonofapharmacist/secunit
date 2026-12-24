@@ -30,6 +30,9 @@ try {
   console.log(spawnSync('/bin/bash', ['--version'], { encoding: 'utf-8' }).stdout.split('\n')[0])
   mkdirSync(root); writeFileSync(settingsFile, '{"theme":"dark"}'); cpSync(oldDir, clone, { recursive: true, verbatimSymlinks: true })
   let r = install(); check('old installer ran', r.status === 0, r.stderr.slice(-400))
+  // Nothing below means anything without a finished old install. Stop here instead of
+  // failing later on a half-written settings.json.
+  if (r.status !== 0) throw new Error('the old release did not install on this machine, so there is nothing to upgrade from')
   const mine = { hooks: [{ type: 'command', command: '/x/mine.sh' }] }
   const s = JSON.parse(readFileSync(settingsFile, 'utf-8')); s.hooks.Stop.push(mine); writeFileSync(settingsFile, JSON.stringify(s))
   appendFileSync(join(root, 'CLAUDE.md'), 'my rule\n'); writeFileSync(join(root, 'PAI/USER/About-me.md'), 'me')
@@ -46,5 +49,7 @@ try {
   check('shows the new version', after.pai.version === m.version)
   r = install(); check('second run has nothing to do', r.stdout.includes('Already up to date'), r.stdout.slice(-300))
   r = install('--rollback'); check('--rollback restores everything', r.status === 0 && same(tree(), before), r.stderr.slice(-400))
+} catch (e) {
+  console.log(`  FAIL  stopped: ${(e as Error).message}`); failed++
 } finally { rmSync(home, { recursive: true, force: true }) }
 process.exit(failed ? 1 : 0)

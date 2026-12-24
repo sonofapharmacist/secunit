@@ -372,6 +372,13 @@ function strip(version: string) {
   rm(join(pai, 'PLANS'))
   log('  ✓ PLANS/ stripped')
 
+  // --- ForkArchitectureCatalog.md → strip (private audit) -------
+  // Retired from the public tree 2026-12-23: it duplicated secunit-DeepDive.md,
+  // its upstream-diff counts went stale every release, and it described the
+  // private tree (private skill names, MEMORY file counts).
+  rm(join(pai, 'DOCUMENTATION', 'ForkArchitectureCatalog.md'))
+  log('  ✓ DOCUMENTATION/ForkArchitectureCatalog.md stripped (private audit)')
+
   // --- node_modules/ → strip everywhere -----------------------
   // Recursive, not a fixed path list. v0.7.0 shipped 233 vendored files under
   // PAI/PAI-Install/minimal/node_modules because that dir was gitignored on the
@@ -1308,37 +1315,6 @@ async function runSemanticLeakGate(): Promise<{ reviewed: boolean; flagged: Sema
   return { reviewed: res.reviewed, flagged: res.flagged, summary }
 }
 
-// ── Fork catalog freshness (advisory) ─────────────────────────────────────────
-// ForkArchitectureCatalog.md ships publicly and describes this fork's
-// architecture. It drifted a month stale (Algorithm v7.1.1 while v8.0.0 was
-// live, 27 of 33 ADRs) before anyone noticed, 2026-09-26. Warns on the two
-// facts that can be checked mechanically; refreshing the prose is a release step.
-function checkCatalogFreshness(): void {
-  const catalog = join(STAGE_ROOT, 'PAI', 'DOCUMENTATION', 'ForkArchitectureCatalog.md')
-  if (!existsSync(catalog)) return
-  const text = readFileSync(catalog, 'utf-8')
-  const warnings: string[] = []
-
-  const decisionsDir = join(STAGE_ROOT, 'PAI', 'DOCUMENTATION', 'Decisions')
-  const adrCount = existsSync(decisionsDir)
-    ? readdirSync(decisionsDir).filter(e => e.endsWith('.md') && e !== 'README.md').length
-    : 0
-  // Catalog phrasing: "(`PAI/DOCUMENTATION/Decisions/`, 32 records)"
-  const claimed = Number(text.match(/(\d+) records\)/)?.[1] ?? NaN)
-  if (claimed !== adrCount) warnings.push(`catalog says ${claimed} ADRs, Decisions/ has ${adrCount}`)
-
-  const latestPath = join(STAGE_ROOT, 'PAI', 'ALGORITHM', 'LATEST')
-  const latest = existsSync(latestPath) ? readFileSync(latestPath, 'utf-8').trim() : ''
-  if (latest && !text.includes(`v${latest}`)) warnings.push(`catalog never mentions the live Algorithm v${latest}`)
-
-  if (warnings.length === 0) {
-    log('  ✓ Fork catalog: ADR count and Algorithm version current')
-    return
-  }
-  log(`  ⚠️  Fork catalog is stale — refresh PAI/DOCUMENTATION/ForkArchitectureCatalog.md before pushing:`)
-  for (const w of warnings) log(`      ${w}`)
-}
-
 // ── ADR stub gate ─────────────────────────────────────────────────────────────
 
 function runAdrStubGate(): boolean {
@@ -1738,7 +1714,6 @@ async function main() {
   writeManifest(version)
 
   const adrOk = runAdrStubGate()
-  checkCatalogFreshness() // advisory: warns, never blocks
   const secretOk = runSecretScan()
   const autoModeOk = runAutoModeGate()
   const manifestOk = runManifestGate(version)

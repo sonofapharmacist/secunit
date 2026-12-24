@@ -2,6 +2,8 @@ name: updater
 
 on:
   push:
+    # Branch only: GitHub skips `paths` filters on tag pushes, so the release tag ran this twice.
+    branches: [main]
     paths: ['install.sh', 'secunit-manifest.json', 'PAI/TOOLS/SecunitUpdate.ts', 'PAI/TOOLS/lib/secunit-update/**', '.github/workflows/updater.yml']
   workflow_dispatch:
 
@@ -13,7 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        include:
+          - os: ubuntu-latest
+            oldest: v0.8.1
+          # v0.8.1 through v0.12.0 shipped two dangling symlinks that macOS `cp -r` follows,
+          # so their installers never finished on a Mac. v0.12.1 is the oldest a Mac user can have.
+          - os: macos-latest
+            oldest: v0.12.1
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -29,7 +37,8 @@ jobs:
         run: bun test ./PAI/TOOLS/lib/secunit-update
       - name: Upgrade from the oldest and the previous release
         run: |
-          for tag in v0.8.1 v0.12.2; do
+          previous=$(git describe --tags --abbrev=0 HEAD~1)
+          for tag in ${{ matrix.oldest }} "$previous"; do
             mkdir -p "$RUNNER_TEMP/$tag"
             git archive "$tag" | tar -x -C "$RUNNER_TEMP/$tag"
             echo "== $tag"

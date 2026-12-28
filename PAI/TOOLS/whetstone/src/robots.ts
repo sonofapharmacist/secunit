@@ -31,7 +31,11 @@ function normalizePercent(text: string): string {
     const code = ch.codePointAt(0)!;
     out += code > 0x7e || code < 0x21 ? encodeURIComponent(ch) : ch;
   }
-  return out.replace(/%[0-9a-f]{2}/gi, (m) => m.toUpperCase());
+  // RFC 9309: an escaped unreserved character matches the plain one, so /%70rivate is /private (394d1632).
+  return out.replace(/%[0-9a-f]{2}/gi, (m) => {
+    const ch = String.fromCharCode(parseInt(m.slice(1), 16));
+    return /[A-Za-z0-9\-._~]/.test(ch) ? ch : m.toUpperCase();
+  });
 }
 
 /**
@@ -163,8 +167,11 @@ export function robotsChecker(fetchOptions: FetchOptions = {}) {
             checkHop: undefined,
           });
           // A site that answers /robots.txt with an HTML page has no robots.txt.
-          if (result.contentType === "text/html" || result.contentType === "application/xhtml+xml") return null;
-          return parseRobots(new TextDecoder().decode(result.body));
+          const text = new TextDecoder().decode(result.body);
+          // Without a Content-Type, text/html is only safeFetch's default: go by the content (1c1b83b9).
+          const html = result.typed ? result.contentType === "text/html" || result.contentType === "application/xhtml+xml" : /^\s*</.test(text);
+          if (html) return null;
+          return parseRobots(text);
         } catch {
           return null; // 4xx, 5xx, timeout, refusal: proceed and say so
         }

@@ -54,6 +54,8 @@ export interface FetchResult {
   finalUrl: string;
   status: number;
   contentType: string;
+  /** False when the server sent no Content-Type, so contentType is only the text/html default. */
+  typed: boolean;
   /** The charset parameter of Content-Type, if any. */
   charset: string | null;
   ip: string;
@@ -243,11 +245,14 @@ export async function safeFetch(raw: string, options: FetchOptions = {}): Promis
       continue;
     }
     if (response.status >= 400) throw new FetchError(`could not load the page: HTTP ${response.status}`);
+    // Its body was never read, so there is no page to return (485a89b9).
+    if (response.status >= 300) throw new FetchError(`could not load the page: HTTP ${response.status} with no redirect to follow`);
     return {
       requestedUrl: raw,
       finalUrl: target.url.href,
       status: response.status,
       contentType: (response.headers.get("content-type") ?? "text/html").split(";")[0]!.trim().toLowerCase(),
+      typed: response.headers.has("content-type"),
       charset: response.headers.get("content-type")?.match(/charset\s*=\s*"?([\w.:-]+)/i)?.[1]?.toLowerCase() ?? null,
       ip,
       hops: hop,

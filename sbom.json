@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:01b04acd-5c04-419c-a6a6-e3dfa173ba0b",
+  "serialNumber": "urn:uuid:d1d642b5-bf7b-4378-b46d-23c9048ff111",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-24T17:32:24Z",
+    "timestamp": "2026-12-28T15:03:02Z",
     "tools": {
       "components": [
         {
@@ -36,7 +36,7 @@
       "bom-ref": "pkg:npm/@pai/tools",
       "properties": [],
       "type": "application",
-      "version": "0.13.4"
+      "version": "0.14.0"
     },
     "properties": [
       {

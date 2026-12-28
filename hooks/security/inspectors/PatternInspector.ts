@@ -17,6 +17,8 @@ interface PatternEntry {
 }
 
 interface PatternsConfig {
+  /** Checked entry by entry in credential-fixtures.ts: anything unusable is no exception. */
+  credentialFixtures?: unknown;
   version: string;
   philosophy: { mode: string; principle: string };
   bash: {
@@ -45,7 +47,7 @@ const SYSTEM_PATTERNS_PATH = paiPath('DOCUMENTATION', 'Security', 'Patterns.exam
 
 let patternsCache: PatternsConfig | null = null;
 
-function loadPatterns(): PatternsConfig | null {
+export function loadPatterns(): PatternsConfig | null {
   if (patternsCache) return patternsCache;
 
   let patternsPath: string | null = null;
@@ -147,13 +149,13 @@ function matchesBashPattern(command: string, pattern: string): boolean {
   }
 }
 
-function expandTilde(p: string): string {
+export function expandTilde(p: string): string {
   return p.startsWith('~') ? p.replace('~', homedir()) : p;
 }
 
 // Case-insensitive: macOS and Windows disks are case-insensitive by default, so ~/.SSH/id_x opens
 // ~/.ssh/id_x there. On Linux this only also matches case variants of a protected path, which is safe.
-function matchesPathPattern(filePath: string, pattern: string): boolean {
+export function matchesPathPattern(filePath: string, pattern: string): boolean {
   const expandedPattern = expandTilde(pattern).toLowerCase();
   const normalizedPath = resolve(expandTilde(filePath)).toLowerCase();
 
@@ -295,7 +297,7 @@ function inspectBashProtectedWrites(command: string, config: PatternsConfig): In
 }
 
 /** Follow symlinks through the deepest existing ancestor, so /tmp/link/x can't stand in for a protected path. */
-function realResolve(p: string): string {
+export function realResolve(p: string): string {
   let head = p;
   const tail: string[] = [];
   for (let i = 0; i < 64; i++) {

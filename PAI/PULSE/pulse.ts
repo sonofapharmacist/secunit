@@ -14,7 +14,7 @@
  */
 
 import { join } from "path"
-import { readFileSync, existsSync } from "fs"
+import { readFileSync, existsSync, statSync } from "fs"
 import { parse } from "smol-toml"
 
 // ── Load .env before anything else ──
@@ -67,6 +67,7 @@ import {
 
 import { startHooks, handleHooksRequestAsync, hooksHealth } from "./modules/hooks"
 import { breakerAction, transitionAlert } from "./JobBreaker"
+import { driftAlert } from "./ConfigDrift"
 
 // Conditional imports — modules may not exist yet during incremental migration
 let notifyModule: any = null
@@ -146,6 +147,8 @@ async function loadModules(config: PulseConfig) {
 // ── Config Types ──
 
 interface PulseConfig {
+  /** PULSE.toml as loaded, for the drift check. */
+  raw: string
   port: number
   tls?: { enabled: boolean; cert: string; key: string } // unused — TLS removed
   telegram?: { enabled: boolean; [key: string]: unknown }
@@ -172,13 +175,16 @@ interface PulseConfig {
 
 // ── Load Unified Config ──
 
+const CONFIG_PATH = join(PULSE_DIR, "PULSE.toml")
+
 async function loadPulseConfig(): Promise<PulseConfig> {
-  const raw = await Bun.file(join(PULSE_DIR, "PULSE.toml")).text()
+  const raw = await Bun.file(CONFIG_PATH).text()
   const parsed = parse(raw) as Record<string, unknown>
 
   const daemonConfig = await loadConfig(PULSE_DIR)
 
   return {
+    raw,
     port: (parsed.port as number) ?? parseInt(process.env.PULSE_PORT || "31337", 10),
     tls: (parsed.tls as PulseConfig["tls"]) ?? undefined,
     telegram: (parsed.telegram as PulseConfig["telegram"]) ?? { enabled: false },
@@ -492,9 +498,23 @@ async function main() {
 
   // ── Cron Heartbeat Loop ──
 
+  let driftWarned: string | null = null
+
   while (!shuttingDown) {
     const tickStart = Date.now()
     const now = new Date()
+
+    try {
+      const current = readFileSync(CONFIG_PATH, "utf-8")
+      const drift = driftAlert({ loaded: config.raw, current, mtimeMs: statSync(CONFIG_PATH).mtimeMs, warned: driftWarned, now: tickStart, platform: process.platform })
+      if (drift) {
+        driftWarned = current
+        log("warn", drift.message, { subsystem: "config" })
+        await notifyModule?.deliverAlert?.(drift)
+      }
+    } catch (err) {
+      log("error", "Config drift check failed", { error: String(err) })
+    }
 
     for (const job of config.jobs) {
       if (!job.enabled) continue

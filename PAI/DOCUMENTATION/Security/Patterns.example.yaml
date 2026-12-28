@@ -80,4 +80,12 @@ paths:
   # NO DELETE — Can read and modify but cannot delete
   noDelete: []
 
+# CREDENTIAL FIXTURES — files that may hold key-shaped fakes (tests of a secret scanner or scrubber).
+# Empty = every credential write is blocked. Name one folder or file, never a whole code directory;
+# an entry without a reason, or too broad, is ignored. See SecuritySystem.md,
+# "Allowing fake credentials in tests".
+#   - path: "~/code/my-scanner/tests/**"
+#     reason: "Fake keys for the scanner's tests"
+credentialFixtures: []
+
 projects: {}

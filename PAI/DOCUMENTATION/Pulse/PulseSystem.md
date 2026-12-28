@@ -371,7 +371,7 @@ enabled = true
 
 ### Modifying an Existing Job
 
-Edit `PULSE.toml` and restart Pulse. The state for renamed jobs will not carry over -- the old job's state remains in `state.json` as dead weight (harmless) and the new job starts fresh.
+Edit `PULSE.toml` and restart Pulse (Linux: `systemctl --user restart pai-pulse`). Pulse reads the file only at startup; if an edit sits for 10 minutes without a restart, `ConfigDrift.ts` sends one P1 alert. The state for renamed jobs will not carry over -- the old job's state remains in `state.json` as dead weight (harmless) and the new job starts fresh.
 
 ### Disabling a Job
 

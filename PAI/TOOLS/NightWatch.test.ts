@@ -47,17 +47,17 @@ describe("collect: jobs and severity", () => {
     expect(a.find((x) => x.text.includes("Hook integrity"))!.severity).toBe("action")
   })
 
-  test("courier release pings merge into one shown fyi line, deduped by commit; a failing release stays action", () => {
-    const rel = (sha: string, t: string, title: string) => ({ ts: "", title, message: `Cleartext Courier released "${t}" (${sha}, 22 files). Live and verified: https://x`, severity: "P1", source: "courier-release" })
+  test("site release pings merge into one shown fyi line, deduped by commit; a failing release stays action", () => {
+    const rel = (sha: string, t: string, title: string) => ({ ts: "", title, message: `Example Site released "${t}" (${sha}, 22 files). Live and verified: https://x`, severity: "P1", source: "site-release" })
     const a = alertFacts([
-      rel("aac291e", "Agentic Tool", "(held overnight) Pulse: courier-release"),
-      rel("aaf8066", "Holiday Bonuses", "Pulse: courier-release"),
-      rel("aaf8066", "Holiday Bonuses", "(held overnight) Pulse: courier-release"),
-      { ts: "", title: "Pulse: courier-release", message: "release failed: build error", severity: "P1", source: "courier-release" },
+      rel("aac291e", "Agentic Tool", "(held overnight) Pulse: site-release"),
+      rel("aaf8066", "Holiday Bonuses", "Pulse: site-release"),
+      rel("aaf8066", "Holiday Bonuses", "(held overnight) Pulse: site-release"),
+      { ts: "", title: "Pulse: site-release", message: "release failed: build error", severity: "P1", source: "site-release" },
     ])
-    const merged = a.filter((x) => x.text.includes("Cleartext Courier"))
+    const merged = a.filter((x) => x.text.includes("Example Site"))
     expect(merged).toHaveLength(1)
-    expect(merged[0]).toMatchObject({ severity: "fyi", shown: true, text: '📰 Cleartext Courier released "Agentic Tool" (aac291e); "Holiday Bonuses" (aaf8066)' })
+    expect(merged[0]).toMatchObject({ severity: "fyi", shown: true, text: '📰 Example Site released "Agentic Tool" (aac291e); "Holiday Bonuses" (aaf8066)' })
     expect(a.filter((x) => x.severity === "action").map((x) => x.text)).toEqual([expect.stringContaining("release failed")])
   })
 

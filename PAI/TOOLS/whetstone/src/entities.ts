@@ -5,7 +5,11 @@
  */
 const NAMED: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0",
-  colon: ":", semi: ";",
+  // ASCII by name: a style attribute can spell any of these this way (c9791d67).
+  colon: ":", semi: ";", Tab: "\t", NewLine: "\n", lpar: "(", rpar: ")", lsqb: "[", lbrack: "[", rsqb: "]", rbrack: "]",
+  lcub: "{", lbrace: "{", rcub: "}", rbrace: "}", sol: "/", bsol: "\\", comma: ",", period: ".", excl: "!", quest: "?",
+  num: "#", dollar: "$", percnt: "%", ast: "*", midast: "*", plus: "+", equals: "=", lowbar: "_", UnderBar: "_",
+  verbar: "|", vert: "|", VerticalLine: "|", commat: "@", grave: "`", DiacriticalGrave: "`", Hat: "^",
   ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", sbquo: "‚", ldquo: "“", rdquo: "”", bdquo: "„",
   laquo: "«", raquo: "»", lsaquo: "‹", rsaquo: "›", bull: "•", middot: "·", prime: "′", Prime: "″",
   copy: "©", reg: "®", trade: "™", deg: "°", plusmn: "±", times: "×", divide: "÷", minus: "−",
@@ -29,7 +33,7 @@ const NAMED: Record<string, string> = {
 const LEGACY = ["nbsp", "quot", "amp", "lt", "gt"];
 
 export function decodeEntities(text: string): string {
-  return text.replace(/&(#[xX][0-9a-fA-F]{1,6}|#\d{1,7}|[A-Za-z][A-Za-z0-9]{1,31});?/g, (match, ref: string) => {
+  return text.replace(/&(#[xX][0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9]{1,31});?/g, (match, ref: string) => {
     if (ref[0] === "#") {
       const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
       // Invalid, surrogate or out-of-range references become U+FFFD, as browsers do.

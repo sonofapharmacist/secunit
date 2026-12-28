@@ -2,7 +2,9 @@
 # Runs one command in Whetstone's sandbox. Installed by whetstone/scripts/install-jail.sh.
 # Network: the host's, so nftables governs IP egress for uid whetstone.
 # File system: /usr, a few /etc files and /opt/whetstone read-only. No /run, /home or /var, so no
-# Unix sockets (tailscaled, D-Bus, snapd, cups) and nothing of anyone's home. New PID, IPC, UTS and
+# socket files (tailscaled, D-Bus, snapd, cups) and nothing of anyone's home. Not covered: abstract Unix
+# sockets, which belong to the shared network namespace and which nftables doesn't filter; whatever
+# listens on one must check its peer. New PID, IPC, UTS and
 # user namespaces, so no view of other processes. Only /tmp (tmpfs) and the --out directory are writable:
 # --remount-ro / freezes bwrap's root tmpfs, which otherwise lets /etc/x or /x be created (jail probe
 # 2026-12-08: "system paths writable"). It must come after every mount that creates a path on root.

@@ -26,7 +26,7 @@ import { spawnSync } from "child_process"
 import { loadNotificationSettings, ntfyChannel } from "./NotifyChannels"
 import { countByStatus, isOpen, loadQueue, type Status } from "../TOOLS/lib/review-queue"
 import { digestLine, type LaneReport } from "../TOOLS/NightLane/lane"
-import { COURIER_RELEASE_RE, courierReleases } from "../TOOLS/NightWatch"
+import { SITE_RELEASE_RE, siteReleases } from "../TOOLS/NightWatch"
 
 const DAY = 24 * 60 * 60_000
 
@@ -43,7 +43,7 @@ export interface DigestInput {
   now: number
   timeZone: string
   alerts: AlertRow[] // already limited to the last 24 h
-  failingJobs: Array<{ name: string; failures: number; lastResult: string }>
+  failingJobs: Array<{ name: string; failures: number; lastResult: string; lastRun: number | null }>
   reviewOpen: number
   reviewByStatus: Record<string, number>
   /** Review runs in the window that exited non-zero (MEMORY/STATE/code-review-runs.json, stamped by NightlyCodeReview). */
@@ -103,6 +103,14 @@ const DISK_WARN = 80
 /** Sources that are activity, not news: logged, never summarized. */
 export const CHATTER_SOURCES = new Set(["prompt-title"])
 
+/** "2026-12-20 03:00 (6d ago)": a weekly job's old failure must not read as last night's. */
+function lastRunText(at: number | null, now: number, timeZone: string): string {
+  if (at === null) return "unknown"
+  const when = new Date(at).toLocaleString("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" })
+  const days = Math.floor((now - at) / DAY)
+  return days > 0 ? `${when} (${days}d ago)` : when
+}
+
 export function buildDigest(d: DigestInput): Digest {
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: d.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d.now))
   const pushed = d.alerts.filter((a) => a.severity !== "P2" && a.governor !== "dedup")
@@ -157,11 +165,11 @@ export function buildDigest(d: DigestInput): Digest {
     out.push("")
   }
   if (pushed.length) {
-    // Courier releases log twice each (held overnight, then released): one line for all of them; headlines are in Night Watch.
-    const releases = courierReleases(pushed)
-    const rest = pushed.filter((a) => !(a.source === "courier-release" && COURIER_RELEASE_RE.test(a.message)))
+    // Site releases log twice each (held overnight, then released): one line for all of them; headlines are in Night Watch.
+    const releases = siteReleases(pushed)
+    const rest = pushed.filter((a) => !(a.source === "site-release" && SITE_RELEASE_RE.test(a.message)))
     out.push(`**Pushed or held (${pushed.length})**`)
-    if (releases.size) out.push(`- 📰 courier-release: ${releases.size} release${releases.size === 1 ? "" : "s"} (${pushed.length - rest.length} pings merged)`)
+    if (releases.size) out.push(`- 📰 site-release: ${releases.size} release${releases.size === 1 ? "" : "s"} (${pushed.length - rest.length} pings merged)`)
     for (const a of rest.slice(0, 15)) out.push(`- ${a.severity} ${a.source ?? "?"}: ${a.title}${a.governor && a.governor !== "send" ? ` _(${a.governor})_` : ""}`)
     if (rest.length > 15) out.push(`- …and ${rest.length - 15} more`)
     out.push("")
@@ -175,7 +183,7 @@ export function buildDigest(d: DigestInput): Digest {
   out.push("")
   if (d.failingJobs.length) {
     out.push("**Pulse jobs failing**")
-    for (const j of d.failingJobs) out.push(`- ${j.name}: ${j.failures} consecutive (${j.lastResult})`)
+    for (const j of d.failingJobs) out.push(`- ${j.name}: ${j.failures} consecutive (${j.lastResult}), last run ${lastRunText(j.lastRun, d.now, d.timeZone)}`)
     out.push("")
   }
   if (d.results.length) {
@@ -275,7 +283,7 @@ export function enabledJobs(toml: string): Set<string> {
 export function failingFromState(state: { jobs?: Record<string, any> }, enabled: Set<string>): DigestInput["failingJobs"] {
   return Object.entries<any>(state.jobs ?? {})
     .filter(([name, j]) => enabled.has(name) && (j.consecutiveFailures ?? 0) > 0)
-    .map(([name, j]) => ({ name, failures: j.consecutiveFailures, lastResult: String(j.lastFailure ?? j.lastResult ?? "?") }))
+    .map(([name, j]) => ({ name, failures: j.consecutiveFailures, lastResult: String(j.lastFailure ?? j.lastResult ?? "?"), lastRun: typeof j.lastRun === "number" ? j.lastRun : null }))
 }
 
 export function gather(now: number): DigestInput {

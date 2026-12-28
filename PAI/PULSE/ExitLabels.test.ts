@@ -37,7 +37,7 @@ describe("digest", () => {
       off: { consecutiveFailures: 5, lastResult: "error" },
       fine: { consecutiveFailures: 0, lastResult: "ok" },
     } }, new Set(["canary", "old", "fine"]))
-    expect(jobs).toEqual([{ name: "canary", failures: 2, lastResult: "outage, exit 4" }, { name: "old", failures: 1, lastResult: "error" }])
+    expect(jobs).toEqual([{ name: "canary", failures: 2, lastResult: "outage, exit 4", lastRun: null }, { name: "old", failures: 1, lastResult: "error", lastRun: null }])
     const md = buildDigest({ now: Date.parse("2026-12-15T12:00:00Z"), timeZone: "America/Chicago", alerts: [], failingJobs: jobs, reviewFailed: [], reviewOpen: 0,
       reviewByStatus: {}, diskPct: 50, docDrift: 0, results: [], due: [], nightWatch: { mode: "quiet", bullets: [], factsChecked: 1 }, nudge: null, nightLane: null }).markdown
     expect(md).toContain("- canary: 2 consecutive (outage, exit 4)")

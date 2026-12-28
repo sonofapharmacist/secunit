@@ -4,6 +4,50 @@ All notable changes to secunit are documented here. Format follows [Keep a Chang
 
 ---
 
+## [0.14.0] — 2026-12-28
+
+**Security release. Please update. If you first installed 0.12 or earlier, you also need to change your permissions by hand, because the updater never touches them.**
+
+```bash
+cd ~/.claude/secunit && git pull && bash install.sh
+```
+
+### Do this after updating
+Releases up to 0.12.2 pre-approved the browser, web fetches and cloud tasks if you had no `settings.json` when you installed. In auto mode, a pre-approved call skips Claude Code's safety check. If a web page fooled a session, it could have sent your data out in a web address without asking you first.
+
+0.13.0 and later don't add any permissions to your settings, but they don't remove the old ones either. To check, open `~/.claude/settings.json` and:
+
+1. Under `permissions.allow`, delete `"WebFetch"`, `"RemoteTrigger"` and `"mcp__playwright__*"`.
+2. Under `permissions.ask`, add `"RemoteTrigger"`.
+3. If a command prints your passwords or keys, make sure it isn't under `allow`, and add it to `ask`. For example, `"Bash(passage *)"` covers the `passage` password manager.
+4. Restart any open Claude Code sessions.
+
+Check `~/.claude/settings.local.json` for the same entries. In auto mode, these web calls now go to Claude Code's safety check, which is a judgment and not a lock. Outside auto mode, you'll see more prompts.
+
+### Security
+- **`KnowledgeHarvester.ts harvest --url` no longer runs an AI agent with its approval checks off.** It used to point `agy` at the page with full access to your files. Now `whetstone` fetches the page, and a jailed `agy` only sees the text. If it tries to use a tool, no note is written. The command now needs `whetstone` installed.
+- **A web page can no longer replace one of your notes through `harvest --url`.** The note's title can come from the page, and a matching title used to overwrite the existing note.
+- **Notes made from web pages now say so.** The Knowledge skill's ingest writes "the page claims…" and quotes any text aimed at your tools instead of repeating it as an instruction. In our test, 11 of 12 drafts passed off planted text as the owner's own; with the new prompt, all 12 credited the page. It has a cost: later sessions also made less use of true claims from web pages. Notes you already have don't change.
+- **`MemoryRetriever.ts` shows where each note came from,** or `unknown`. It also quotes notes word for word now. Before, a small model shortened them and could drop the credit.
+- `whetstone` no longer reveals hidden page text when a page's tags are nested wrongly.
+- Tool logs now also mask credentials that have no recognizable format, going by the name of the field they're in.
+
+The note changes follow [Michael McCord's write-up](https://michael.mccord.ai/blog/artex-naive-agents/) of [Thinkst's ARTEX research](https://blog.thinkst.com/2026/12/ask-artex-to-shut-itself-down.html).
+
+### Added
+- `SecretScan.ts --notify` now also tells you when it found a likely key but couldn't check whether it works. It reports working keys in copies and templates of `.env` files too.
+- `credentialFixtures` in `PATTERNS.yaml` lists test files that may contain fake keys. Writing key-shaped text to one is logged, not blocked. The list is empty by default; keep it short, because a real key would get through too.
+- Pulse warns when `PULSE.toml` has changed since it was loaded, and the morning digest shows when each failing job last ran.
+
+### Changed
+- The example `settings.json` in the repo no longer pre-approves those three, and it asks before `RemoteTrigger` and `passage`.
+
+### Fixed
+- `whetstone` handles deeply nested pages, table rows, `//` links, unusual character codes and `robots.txt` matching better. Its jail installs, reloads and uninstalls more reliably.
+- The night lane counts a patch that won't apply as a failed attempt, and stops retrying a failed install after three nights.
+
+---
+
 ## [0.13.4] — 2026-12-24
 
 **Security fix. Please update, especially if you installed 0.13.3.**

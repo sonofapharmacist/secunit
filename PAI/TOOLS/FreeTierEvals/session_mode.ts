@@ -27,7 +27,7 @@ const PORT = "11437";
 const RESTORE_MARGIN_MIN = 15; // bench_lane needs time to restore prod inside its own deadline
 const HERE = import.meta.dir;
 
-const sh = (cmd: string[]) => spawnSync(cmd[0], cmd.slice(1), { stdio: "pipe", encoding: "utf-8" });
+const sh = (cmd: string[]) => spawnSync(cmd[0], cmd.slice(1), { stdio: "pipe", encoding: "utf-8", cwd: HERE }); // bench_lane.ts is named relative to here
 const arg = (name: string) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : undefined; };
 const active = () => sh(["systemctl", "--user", "is-active", "--quiet", UNIT]).status === 0;
 

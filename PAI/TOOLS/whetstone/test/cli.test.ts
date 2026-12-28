@@ -45,7 +45,7 @@ describe("decodeBody", () => {
 describe("--out writes the full text to tmpfs and sweeps old files (ISC-34)", () => {
   const fetchOptions = { curlBin: join(import.meta.dir, "fixtures", "fake-curl.sh"), resolver: async () => ["93.184.215.14"] };
 
-  test("full text written 0600 in a 0700 dir; stdout capped; stale files swept", async () => {
+  test("full text written 0640 (the jail's group is you) in a 0700 dir; stdout capped; stale files swept", async () => {
     const runtime = mkdtempSync(join(tmpdir(), "whetstone-xdg-"));
     const saved = process.env.XDG_RUNTIME_DIR;
     process.env.XDG_RUNTIME_DIR = runtime;

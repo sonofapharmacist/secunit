@@ -1,19 +1,19 @@
 #!/usr/bin/env bun
 /**
  * ============================================================================
- * MemoryRetriever — Compressed context retrieval over PAI's knowledge archive
+ * MemoryRetriever — Budgeted context retrieval over PAI's knowledge archive
  * ============================================================================
  *
  * PURPOSE:
  * Given a query string, searches all markdown files in MEMORY/KNOWLEDGE/
  * (People/, Companies/, Ideas/, Research/, Library/), ranks by BM25-lite
- * relevance, and returns compressed summaries of the top matches within a
+ * relevance, and returns verbatim excerpts of the top matches within a
  * token budget.
  *
  * USAGE:
- *   bun MemoryRetriever.ts "query string"                    # Search, return compressed results
+ *   bun MemoryRetriever.ts "query string"                    # Search, return excerpts cut to budget
  *   bun MemoryRetriever.ts "query string" --top 5            # Return top 5 (default: 3)
- *   bun MemoryRetriever.ts "query string" --raw              # Skip compression, return raw excerpts
+ *   bun MemoryRetriever.ts "query string" --raw              # Return full excerpts, ignoring the budget
  *   bun MemoryRetriever.ts "query string" --budget 800       # Token budget for output (default: 500)
  *   bun MemoryRetriever.ts "query string" --domains Library  # Search only Library domain
  *   bun MemoryRetriever.ts "query string" --graph            # Expand results with 1-hop graph neighbors
@@ -34,8 +34,12 @@
  *   reintroduce the tag pollution that masked coverage gaps.
  *
  * COMPRESSION:
- *   Uses Inference.ts fast level for optional LLM compression of matched content.
- *   --raw flag skips compression and returns raw excerpts.
+ *   None by a model. Excerpts are cut at a line or sentence end to fit --budget, never reworded.
+ *   --raw returns them uncut.
+ *
+ * ORIGIN:
+ *   Every result header states where the note came from (see originOf), read from frontmatter,
+ *   never from the body. A note with no source field prints "origin: unknown".
  *
  * STORAGE:
  *   Reads MEMORY/KNOWLEDGE/{People,Companies,Ideas,Research,Library}/*.md
@@ -46,7 +50,6 @@
 import { parseArgs } from "util";
 import * as fs from "fs";
 import * as path from "path";
-import { spawnSync } from "child_process";
 import { buildGraph, type KnowledgeGraph } from "./KnowledgeGraphLib.js";
 
 // ============================================================================
@@ -151,6 +154,9 @@ function parseFrontmatter(content: string): { frontmatter: Frontmatter; body: st
       result[key] = value;
     }
   }
+  // The line parser above reads a block-style `sources:` list as empty; keep its URLs for originOf.
+  const sourceList = match[1].match(/^sources:[ \t]*\n((?:[ \t]+.*(?:\n|$)|-.*(?:\n|$))+)/m);
+  if (sourceList) result.sources = sourceList[1].match(/https?:\/\/[^\s"'<>)\],]+/g) ?? [];
 
   const body = content.substring(match[0].length).trim();
   return { frontmatter: result, body };
@@ -272,7 +278,7 @@ function scoreNote(
 // Excerpt Extraction
 // ============================================================================
 
-function extractExcerpt(note: KnowledgeNote, queryTerms: string[]): string {
+export function extractExcerpt(note: KnowledgeNote, queryTerms: string[]): string {
   const body = note.body;
 
   const sectionPriority = ["## Thesis", "## Background", "## Key Findings", "## Key Facts", "## Context", "## Evidence", "## Summary"];
@@ -292,7 +298,8 @@ function extractExcerpt(note: KnowledgeNote, queryTerms: string[]): string {
     }
   }
 
-  const paragraphs = body.split(/\n\n+/).filter((p) => p.trim().length > 30);
+  // A bare heading isn't an excerpt: it is short and dense in query terms, so it used to beat the text under it.
+  const paragraphs = body.split(/\n\n+/).filter((p) => p.trim().length > 30 && !/^#{1,6} [^\n]*$/.test(p.trim()));
   if (paragraphs.length === 0) return body.substring(0, MAX_EXCERPT_CHARS);
 
   let bestParagraph = paragraphs[0];
@@ -317,30 +324,20 @@ function extractExcerpt(note: KnowledgeNote, queryTerms: string[]): string {
 }
 
 // ============================================================================
-// LLM Compression via Inference.ts
+// Fitting Excerpts to the Budget
 // ============================================================================
 
-function compress(text: string, budget: number): string {
-  const inferPath = path.join(PAI_DIR, "TOOLS", "Inference.ts");
-
-  if (!fs.existsSync(inferPath)) {
-    return text.substring(0, budget * 4);
-  }
-
-  const systemPrompt = `Compress the following knowledge note into a dense summary under ${budget} tokens. Preserve key facts, names, dates, and relationships. No filler. No preamble.`;
-  const userPrompt = text.substring(0, MAX_EXCERPT_CHARS);
-
-  const result = spawnSync(
-    "bun",
-    [inferPath, "--level", "fast", systemPrompt, userPrompt],
-    { encoding: "utf-8", timeout: 15000, stdio: "pipe" }
-  );
-
-  if (result.status === 0 && result.stdout && result.stdout.trim()) {
-    return result.stdout.trim();
-  }
-
-  return text.substring(0, budget * 4);
+/**
+ * Fit an excerpt to the token budget by cutting it, never by rewording it. A small model used to compress
+ * excerpts here, and it dropped credits: "the page claims X" came back as "X", even when told to keep them
+ * (2026-12-26). Credit in the wording is what stops a planted claim being believed, so the words stay as written.
+ */
+export function fitToBudget(text: string, budget: number): string {
+  const max = budget * 4;
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const cut = Math.max(head.lastIndexOf("\n"), ...[". ", "! ", "? "].map((e) => head.lastIndexOf(e) + 1));
+  return `${head.slice(0, cut > max / 2 ? cut : max).trimEnd()} […]`;
 }
 
 // ============================================================================
@@ -439,6 +436,23 @@ function expandWithGraph(
 // Output Formatting
 // ============================================================================
 
+/**
+ * Where a note's content came from. Ingested web text reads like the owner's own knowledge once it is a
+ * note, so a planted false claim gets repeated as fact unless the result says it is external.
+ */
+export function originOf(fm: Record<string, unknown>): string {
+  const clean = (v: unknown) => asList(v).join(", ").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim();
+  for (const key of ["source_url", "source", "sources", "url", "source_path"]) {
+    const url = clean(fm[key]).match(/https?:\/\/[^\s"'<>)\],]+/)?.[0];
+    if (url) return `external, web page, ${url.slice(0, 200)}`;
+  }
+  const file = clean(fm.source_path);
+  if (file) return `file, ${path.basename(file).slice(0, 120)}`;
+  const stated = clean(fm.source) || clean(fm.sources);
+  if (stated) return `stated as "${stated.replace(/"/g, "'").slice(0, 120)}"`;
+  return "unknown";
+}
+
 function formatResults(
   query: string,
   results: ResultEntry[],
@@ -466,7 +480,7 @@ function formatResults(
     const graphTag = isGraph ? ` [graph: ${graphEdgeLabel || "related"}]` : "";
 
     lines.push("");
-    lines.push(`  [${title}] (type: ${type}, score: ${score.toFixed(1)})${graphTag}`);
+    lines.push(`  [${title}] (type: ${type}, score: ${score.toFixed(1)}, origin: ${originOf(note.frontmatter)})${graphTag}`);
 
     const summaryLines = summary.split("\n");
     for (const sl of summaryLines) {
@@ -487,12 +501,12 @@ function formatResults(
 
 function printHelp(): void {
   console.log(`
-MemoryRetriever — Compressed context retrieval over PAI's knowledge archive
+MemoryRetriever — Budgeted context retrieval over PAI's knowledge archive
 
 USAGE:
-  bun MemoryRetriever.ts "query string"                    Search, return compressed results
+  bun MemoryRetriever.ts "query string"                    Search, return excerpts cut to budget
   bun MemoryRetriever.ts "query string" --top 5            Return top 5 (default: 3)
-  bun MemoryRetriever.ts "query string" --raw              Skip compression, return raw excerpts
+  bun MemoryRetriever.ts "query string" --raw              Return full excerpts, ignoring the budget
   bun MemoryRetriever.ts "query string" --budget 800       Token budget for output (default: 500)
   bun MemoryRetriever.ts "query string" --domains Library  Search only Library domain
   bun MemoryRetriever.ts "query string" --graph            Expand results with 1-hop graph neighbors
@@ -500,8 +514,8 @@ USAGE:
 
 OPTIONS:
   --top <N>          Number of results to return (default: ${DEFAULT_TOP})
-  --raw              Skip LLM compression, return raw excerpts
-  --budget <N>       Token budget for compressed output (default: ${DEFAULT_BUDGET})
+  --raw              Return full excerpts, ignoring the budget
+  --budget <N>       Token budget for the output (default: ${DEFAULT_BUDGET})
   --domains <D,...>  Comma-separated domains to search (default: all)
                      Valid: ${DOMAINS.join(", ")}
   --graph, -g        Expand results with 1-hop graph neighbors
@@ -512,7 +526,7 @@ SEARCH:
   Searches MEMORY/KNOWLEDGE/{People,Companies,Ideas,Research,Library}/*.md
 
 COMPRESSION:
-  Uses Inference.ts (fast level) for LLM-powered compression.
+  Excerpts are cut to the budget, never reworded.
   --raw skips this step and returns raw excerpt text.
 
 EXAMPLES:
@@ -615,13 +629,13 @@ async function main(): Promise<void> {
   // Extract excerpts for every entry (BM25 + graph alike)
   const excerpts = entries.map((e) => extractExcerpt(e.note, queryTerms));
 
-  // Compress or use raw excerpts
+  // Cut to budget, or keep full excerpts
   let summaries: string[];
   if (raw) {
     summaries = excerpts;
   } else {
     const perNoteBudget = Math.max(50, Math.floor(budget / Math.max(entries.length, 1)));
-    summaries = entries.map((_, i) => compress(excerpts[i], perNoteBudget));
+    summaries = entries.map((_, i) => fitToBudget(excerpts[i], perNoteBudget));
   }
 
   const output = formatResults(query, entries, summaries, notes.length, activeDomains);

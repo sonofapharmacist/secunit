@@ -1,13 +1,16 @@
 /**
- * EgressInspector — Monitors outbound data exfiltration patterns in Bash commands.
+ * EgressInspector — Monitors outbound data exfiltration patterns in Bash commands, and blocks
+ * file writes that contain credentials (exception: credential-fixtures.ts).
  * Priority 90: runs after PatternInspector (100), before RulesInspector (50).
  */
 import type { Inspector, InspectionContext, InspectionResult } from '../types.ts';
 import { ALLOW, deny, alert } from '../types.ts';
+import { credentialFixtureReason } from '../credential-fixtures';
+import { loadPatterns } from './PatternInspector';
 
 const OUTBOUND_TOOLS = /\b(curl|wget|nc|ncat|fetch|http)\b/i;
 
-const CREDENTIAL_PATTERNS: [RegExp, string][] = [
+export const CREDENTIAL_PATTERNS: [RegExp, string][] = [
   [/sk_live_/i, 'Stripe live key'],
   [/sk_test_/i, 'Stripe test key'],
   [/sk-ant-/i, 'Anthropic API key'],
@@ -52,6 +55,8 @@ class EgressInspector implements Inspector {
   name = 'EgressInspector';
   priority = 90;
 
+  constructor(private readonly fixtures: () => unknown) {}
+
   inspect(ctx: InspectionContext): InspectionResult {
     // Credential scan on Write/Edit/MultiEdit — writing credentials to disk is itself the threat
     if (ctx.toolName === 'Write' || ctx.toolName === 'Edit' || ctx.toolName === 'MultiEdit') {
@@ -59,6 +64,9 @@ class EgressInspector implements Inspector {
       if (content) {
         for (const [pattern, label] of CREDENTIAL_PATTERNS) {
           if (pattern.test(content)) {
+            const filePath = typeof ctx.toolInput === 'string' ? undefined : ctx.toolInput?.file_path;
+            const reason = credentialFixtureReason(filePath, this.fixtures());
+            if (reason) return alert(`${label} written to a listed credential fixture (${reason})`);
             return deny(`Credential write blocked: ${label} in ${ctx.toolName} content`);
           }
         }
@@ -100,6 +108,7 @@ class EgressInspector implements Inspector {
   }
 }
 
-export function createEgressInspector(): Inspector {
-  return new EgressInspector();
+/** `fixtures` supplies the policy's `credentialFixtures`; tests pass their own. */
+export function createEgressInspector(fixtures: () => unknown = () => loadPatterns()?.credentialFixtures): Inspector {
+  return new EgressInspector(fixtures);
 }

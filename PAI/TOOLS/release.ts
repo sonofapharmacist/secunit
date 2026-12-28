@@ -26,7 +26,7 @@
  */
 
 import { mkdirSync, cpSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, lstatSync, readlinkSync, chmodSync, openSync, readSync, closeSync } from 'fs'
-import { join, dirname } from 'path'
+import { join, dirname, resolve } from 'path'
 import { spawnSync } from 'child_process'
 import { tmpdir, homedir } from 'os'
 import { createInterface } from 'readline'
@@ -34,6 +34,7 @@ import { parse as parseYaml, stringify as yamlStringify } from 'yaml'
 import { runSemanticLeakScan, PROSE_EXTS, type SemanticFlag } from './SemanticLeakGate'
 import { changelogProblems, changelogSection, githubRepoSlug } from './lib/changelog-section'
 import { filterSkillRoutingLines } from './lib/skill-routing-filter'
+import { limitNightlyReview, stripPrivateJobs } from './lib/pulse-job-filter'
 import { SHIPPED_AUTO_MODE, autoModeProblems } from './lib/auto-mode-policy'
 import { MANIFEST_NAME, serializeManifest } from './lib/secunit-update/manifest'
 import { buildManifest, loadHistory, manifestProblems, recordRelease } from './SecunitManifest'
@@ -101,6 +102,9 @@ const ALGO_VERSION_LATEST = (() => {
 
 // Skill count set during stage(), used in tip strings
 let stagedSkillCount = 0
+
+// Pulse strip steps that didn't do what they should; filled by strip(), read by runPulseConfigGate()
+const pulseProblems: string[] = []
 
 // ── CLI args ─────────────────────────────────────────────────────────────────
 
@@ -314,7 +318,8 @@ function stage() {
 // host: vendor/ (the curl-impersonate binary; public installs download it against the sha256 pin) and
 // node_modules/. The SDR, bench/ and probe/ never moved here; they're listed as a backstop. A missing
 // src/cli.ts fails the release unless SECUNIT_ALLOW_NO_WHETSTONE=1 (the launcher then exits 6).
-const WHETSTONE_STRIP = ['vendor', 'node_modules', 'security-review', 'bench', 'probe']
+// test/fixtures/out/ is gitignored test output: it records the environment, home path included (408cab90).
+const WHETSTONE_STRIP = ['vendor', 'node_modules', 'security-review', 'bench', 'probe', 'test/fixtures/out']
 function stageWhetstone() {
   const tools = join(STAGE_ROOT, 'PAI', 'TOOLS')
   const dest = join(tools, 'whetstone')
@@ -327,6 +332,7 @@ function stageWhetstone() {
     process.exit(1)
   }
   for (const d of WHETSTONE_STRIP) rm(join(dest, d))
+  for (const f of readdirSync(dest, { recursive: true, encoding: 'utf-8' })) if (f.endsWith('.log')) rm(join(dest, f))
   log(`  ✓ PAI/TOOLS/whetstone/ (stripped: ${WHETSTONE_STRIP.join(', ')})`)
 }
 
@@ -417,14 +423,9 @@ function strip(version: string) {
   const pulseToml = join(pai, 'PULSE', 'PULSE.toml')
   if (existsSync(pulseToml)) {
     const toml = readFileSync(pulseToml, 'utf-8')
-    let kept = 0
-    const out = toml.replace(/^(command = ")(bun run \.\.\/TOOLS\/NightlyCodeReview\.ts [^"\n]*)(")$/m, (_m, pre: string, cmd: string, post: string) => {
-      const runs = cmd.split(' && ').filter(r => /--repo \S*\/\.claude(\s|$)/.test(r))
-      kept = runs.length
-      return `${pre}${runs.join(' && ')}${post}`
-    })
-    if (kept === 0) fail('  ⚠ PULSE.toml: nightly review job not found or has no ~/.claude repo — shipped unchanged')
-    else { writeFileSync(pulseToml, out, 'utf-8'); log('  ✓ PULSE.toml: nightly review limited to the PAI tree') }
+    const review = limitNightlyReview(toml)
+    pulseProblems.push(...review.problems)
+    if (review.limited) { writeFileSync(pulseToml, review.toml, 'utf-8'); log('  ✓ PULSE.toml: nightly review limited to the PAI tree') }
   }
 
   // --- PULSE/logs/ → strip (runtime logs contain local file paths) --
@@ -486,17 +487,16 @@ function strip(version: string) {
     }
     // Personal Pulse jobs (PRIVATE_PULSE_JOBS in release-private.ts) don't ship at all: each job is one
     // blank-line-separated chunk (its comment plus its [[job]] table), so drop the whole chunk.
-    const before = toml.split('\n\n').length
-    toml = toml.split('\n\n').filter(chunk => {
-      const name = /^name = "([^"]+)"/m.exec(chunk)?.[1]
-      return !(chunk.includes('[[job]]') && name && PRIVATE_PULSE_JOBS.includes(name))
-    }).join('\n\n')
-    const dropped = before - toml.split('\n\n').length
-    if (dropped !== PRIVATE_PULSE_JOBS.length) fail(`  ⚠ PULSE.toml: dropped ${dropped} private jobs, expected ${PRIVATE_PULSE_JOBS.length}`)
-    for (const rel of PRIVATE_PULSE_FILES) rm(join(STAGE_ROOT, rel))
+    const filtered = stripPrivateJobs(toml, PRIVATE_PULSE_JOBS)
+    toml = filtered.toml
+    pulseProblems.push(...filtered.problems)
     writeFileSync(pulseToml, toml, 'utf-8')
-    log(`  ✓ PULSE.toml: ${dropped} personal jobs removed`)
+    log(`  ✓ PULSE.toml: ${filtered.dropped} personal jobs removed`)
     log(`  ✓ Gardener/ stripped; ${PATH_RENAMES.length} private-named paths renamed; ${off} host-specific Pulse jobs disabled`)
+  } else if (PRIVATE_PULSE_JOBS.length) pulseProblems.push('PULSE.toml not found where expected, so private jobs were not stripped')
+  for (const rel of PRIVATE_PULSE_FILES) {
+    if (!existsSync(join(STAGE_ROOT, rel))) pulseProblems.push(`private file ${rel} not found: if it was moved it is shipping; update PRIVATE_PULSE_FILES`)
+    rm(join(STAGE_ROOT, rel))
   }
 
   // --- release-history.json → strip (each release carries it inside its manifest) --
@@ -842,8 +842,13 @@ const PERSONAL_PATTERNS: ScanPattern[] = [
   ...PRIV.PRIVATE_PATTERNS,
 ]
 
-/** Text means no NUL byte in the first 8 KiB, the same test git uses. */
+// Formats that are binary by design. Anything else with a NUL byte (UTF-16 text, a stray NUL near the top)
+// still gets the identifier scan, with its NULs removed (007f4f72).
+const BINARY_EXTS = /\.(png|jpe?g|gif|webp|avif|ico|icns|bmp|tiff?|pdf|woff2?|ttf|otf|eot|wasm|zip|gz|tgz|bz2|xz|zst|7z|tar|mp[34]|m4a|wav|ogg|webm|mov|docx|xlsx|pptx|sqlite3?|db|node|so|dylib|dll|exe|bin|pyc)$/i
+
+/** Text means no NUL byte in the first 8 KiB, the same test git uses; a file that fails it is only skipped if its name says binary. */
 function isTextFile(full: string): boolean {
+  if (!BINARY_EXTS.test(full)) return true
   const fd = openSync(full, 'r')
   try {
     const buf = Buffer.alloc(8192)
@@ -895,7 +900,7 @@ function runIdentifierGate(): { pass: boolean; hits: Hit[] } {
     const full = join(STAGE_ROOT, rel)
     {
       try {
-        const lines = readFileSync(full, 'utf-8').split('\n')
+        const lines = readFileSync(full, 'utf-8').replaceAll('\0', '').split('\n')
         for (let i = 0; i < lines.length; i++) {
           for (const { re, label, whitelist } of PERSONAL_PATTERNS) {
             if (whitelist?.test(rel)) continue
@@ -916,7 +921,10 @@ function runIdentifierGate(): { pass: boolean; hits: Hit[] } {
       const st = lstatSync(full)
       if (st.isSymbolicLink()) {
         const target = readlinkSync(full)
-        if (target.startsWith('/')) hits.push({ file: full.slice(STAGE_ROOT.length + 1), line: 0, pattern: 'absolute symlink', text: target.slice(0, 120) })
+        const hit = (pattern: string) => hits.push({ file: full.slice(STAGE_ROOT.length + 1), line: 0, pattern, text: target.slice(0, 120) })
+        if (target.startsWith('/')) hit('absolute symlink')
+        else if (!resolve(dir, target).startsWith(STAGE_ROOT + '/')) hit('symlink out of the release')
+        for (const { re, label } of PERSONAL_PATTERNS) { re.lastIndex = 0; if (re.test(target)) hit(label) }
       } else if (st.isDirectory()) walkLinks(full)
     }
   }
@@ -1236,6 +1244,18 @@ async function runProseTipGate(): Promise<{ pass: boolean; flagged: FlaggedTip[]
   }
   log('  → Rewrite or remove flagged tips in the source spinnerTipsOverride.tips array and re-run.')
   return { pass: false, flagged }
+}
+
+// ── Pulse config gate ─────────────────────────────────────────────────────────
+//
+// strip() removes private jobs, files and repo names from the shipped Pulse config. If any step
+// couldn't find what it was meant to remove, that thing may still be in the stage, so the release stops.
+
+function runPulseConfigGate(): boolean {
+  if (pulseProblems.length === 0) { log('  ✓ Pulse config gate: clean'); return true }
+  fail(`  Pulse config gate: FAIL (${pulseProblems.length})`)
+  for (const p of pulseProblems) fail(`    ${p}`)
+  return false
 }
 
 // ── Auto mode gate ────────────────────────────────────────────────────────────
@@ -1726,17 +1746,19 @@ async function main() {
   const adrOk = runAdrStubGate()
   const secretOk = runSecretScan()
   const autoModeOk = runAutoModeGate()
+  const pulseOk = runPulseConfigGate()
   const manifestOk = runManifestGate(version)
   const changelogOk = runChangelogGate(version)
   const { pass: identOk, hits } = runIdentifierGate()
   const { pass: privZoneOk, unlisted } = runPrivateZoneGate()
   const { pass: proseTipOk, flagged } = await runProseTipGate()
 
-  if (!adrOk || !secretOk || !autoModeOk || !manifestOk || !changelogOk || !identOk || !privZoneOk || !proseTipOk) {
+  if (!adrOk || !secretOk || !autoModeOk || !pulseOk || !manifestOk || !changelogOk || !identOk || !privZoneOk || !proseTipOk) {
     fail(`\nRelease gate FAILED`)
     fail(`  ADR stub gate: ${adrOk ? 'pass' : 'FAIL'}`)
     fail(`  SecretScan: ${secretOk ? 'pass' : 'FAIL'}`)
     fail(`  Auto mode gate: ${autoModeOk ? 'pass' : 'FAIL'}`)
+    fail(`  Pulse config gate: ${pulseOk ? 'pass' : 'FAIL'}`)
     fail(`  Manifest gate: ${manifestOk ? 'pass' : 'FAIL'}`)
     fail(`  Changelog gate: ${changelogOk ? 'pass' : 'FAIL'}`)
     fail(`  Identifier gate: ${identOk ? 'pass' : `FAIL (${hits.length} hits)`}`)

@@ -35,7 +35,15 @@ export interface StagedTask {
 }
 
 /** One line of planned.jsonl. A finding's last line wins: deferred = offer it again, anything else = retired. */
-export interface PlannedRecord { finding_id: string; task_id: string | null; date: string; deferred?: boolean; why?: string }
+export interface PlannedRecord { finding_id: string; task_id: string | null; date: string; deferred?: boolean; why?: string; setup_failed?: boolean }
+
+/** Nights a finding's dependency install may fail before the planner stops drafting it (ca136c47). It stays open in the review queue. */
+export const MAX_SETUP_FAILURES = 3;
+export function setupFailures(records: PlannedRecord[]): Map<string, number> {
+  const n = new Map<string, number>();
+  for (const r of records) if (r.setup_failed) n.set(r.finding_id, (n.get(r.finding_id) ?? 0) + 1);
+  return n;
+}
 
 /** The planner's standing decision per finding. */
 export function plannedState(records: PlannedRecord[]): Map<string, "retired" | "deferred"> {
@@ -61,10 +69,16 @@ export function pickFindings(queue: Finding[], repoByLabel: Record<string, strin
  * planner, over the cap, its dependency install failed, or never reached because the session died)
  * comes back the next night.
  */
-export function dispositions(ids: string[], o: { queued: Map<string, string>; rejected: Map<string, string>; skipped: Map<string, string>; deferred: Map<string, string> }, date: string): PlannedRecord[] {
+export function dispositions(ids: string[], o: { queued: Map<string, string>; rejected: Map<string, string>; skipped: Map<string, string>; deferred: Map<string, string>; setupFailed: Map<string, string>; earlierSetupFailures: Map<string, number> }, date: string): PlannedRecord[] {
   return ids.map((id) => {
     const base = { finding_id: id, task_id: o.queued.get(id) ?? null, date };
     if (base.task_id) return base;
+    if (o.setupFailed.has(id)) {
+      const nights = (o.earlierSetupFailures.get(id) ?? 0) + 1, why = o.setupFailed.get(id)!;
+      return nights >= MAX_SETUP_FAILURES
+        ? { ...base, setup_failed: true, why: `gave up after ${nights} failed installs: ${why}` }
+        : { ...base, setup_failed: true, deferred: true, why };
+    }
     const retired = o.rejected.has(id) ? `draft rejected: ${o.rejected.get(id)}` : o.skipped.get(id);
     if (retired !== undefined && !o.deferred.has(id)) return { ...base, why: retired };
     return { ...base, deferred: true, why: o.deferred.get(id) ?? "not reached" };
@@ -241,7 +255,8 @@ export async function plan(opts: {
   const { pai, repoByLabel, log } = opts;
   const report: PlannerReport = { findings: 0, enqueued: [], rejected: [], skipped: 0, deferred: 0, setupFailed: 0 };
   const plannedPath = join(pai, "MEMORY", "NIGHTLANE", "planned.jsonl");
-  const planned = plannedState(existsSync(plannedPath) ? readFileSync(plannedPath, "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as PlannedRecord) : []);
+  const past = existsSync(plannedPath) ? readFileSync(plannedPath, "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as PlannedRecord) : [];
+  const planned = plannedState(past);
   const findings = pickFindings(loadQueue(join(pai, "MEMORY", "STATE", "code-review-queue.jsonl")), repoByLabel, planned, Date.now());
   report.findings = findings.length;
   if (!findings.length) { log("planner: no new findings"); return report; }
@@ -297,7 +312,7 @@ export async function plan(opts: {
   }
   rmSync(join(opts.cache, "planner-scratch"), { recursive: true, force: true });
   const all = [...findingRepos.keys()];
-  const records = dispositions(all, { queued: queuedFor, rejected: rejectedFor, skipped: readReasons(join(stage, "skipped"), all), deferred: new Map([...readReasons(join(stage, "deferred"), all), ...setupFailedFor]) }, opts.date);
+  const records = dispositions(all, { queued: queuedFor, rejected: rejectedFor, skipped: readReasons(join(stage, "skipped"), all), deferred: readReasons(join(stage, "deferred"), all), setupFailed: setupFailedFor, earlierSetupFailures: setupFailures(past) }, opts.date);
   mkdirSync(dirname(plannedPath), { recursive: true });
   for (const r of records) appendFileSync(plannedPath, JSON.stringify(r) + "\n");
   report.deferred = records.filter((r) => r.deferred).length;

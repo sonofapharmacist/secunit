@@ -37,12 +37,33 @@ export function redactSecrets(s: string): string {
   return out
 }
 
+/**
+ * Keys whose value is an opaque credential: no string pattern can recognise it, so the
+ * key name is the only signal. Mirrors the assignment rule in RULES (same `token(?!s)`,
+ * so `max_tokens` is not a secret).
+ */
+const SENSITIVE_KEY = /token(?!s)|secret|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|private[_-]?key|authorization/i
+
+/** Authorization header values keep their scheme: "Bearer xyz" -> "Bearer [REDACTED]". */
+const AUTH_SCHEME = /^(bearer|basic|token|bot)(\s+)/i
+
+/** Only a whole-value reference ($TOKEN, ${TOKEN}). A password can start with "$" too. */
+const ENV_REF = /^\$(?:[A-Z_][A-Z0-9_]*|\{[A-Z_][A-Z0-9_]*\})$/
+
+function redactKeyedValue(k: string, x: unknown): unknown {
+  if (typeof x !== "string" || !SENSITIVE_KEY.test(k)) return redactDeep(x)
+  // Env-var references and already-masked values keep their shape; redactSecrets passes them through.
+  if (x === "" || x === R || ENV_REF.test(x)) return redactSecrets(x)
+  const scheme = AUTH_SCHEME.exec(x)
+  return scheme && /authorization/i.test(k) ? `${scheme[1]}${scheme[2]}${R}` : R
+}
+
 /** Redact every string inside a JSON-like value, object keys included. */
 export function redactDeep<T>(v: T): T {
   if (typeof v === "string") return redactSecrets(v) as T
   if (Array.isArray(v)) return v.map(redactDeep) as T
   if (v && typeof v === "object")
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [redactSecrets(k), redactDeep(x)])) as T
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [redactSecrets(k), redactKeyedValue(k, x)])) as T
   return v
 }
 

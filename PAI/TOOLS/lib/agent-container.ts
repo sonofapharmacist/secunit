@@ -177,12 +177,17 @@ export const GRADE_CONTAINMENT = ["--cap-drop", "ALL", "--security-opt", "no-new
 /**
  * Run a shell command over /work with no network. `overlay` (a host dir the agent never saw) is
  * mounted read-only and copied over /work inside the container first, so symlinks the agent
- * planted in /work resolve inside the container, never on the host.
+ * planted in /work resolve inside the container, never on the host. `restore` puts back what the overlay
+ * replaced once the command ends (not if it is killed), so a later run in the same /work sees it.
  */
-export function runOffline(ws: string, cmd: string, timeoutMs: number, opts: { name?: string; overlay?: string } = {}): Promise<DockerResult> {
+export function runOffline(ws: string, cmd: string, timeoutMs: number, opts: { name?: string; overlay?: string; restore?: boolean } = {}): Promise<DockerResult> {
   const name = opts.name ?? `grade-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   const overlay = opts.overlay ? ["-v", `${opts.overlay}:/overlay:ro`] : [];
-  const script = opts.overlay ? `cp -r /overlay/. /work/ && { ${cmd}; }` : cmd;
+  const save = "(cd /overlay && find . -type f -print0) >/tmp/ov && { tar -C /work --null -T /tmp/ov --ignore-failed-read -cf /tmp/ov.tar 2>/dev/null; true; }";
+  const undo = "(cd /work && xargs -0 rm -f </tmp/ov && tar -xf /tmp/ov.tar)";
+  const script = !opts.overlay ? cmd
+    : opts.restore ? `${save} && cp -r --remove-destination /overlay/. /work/ && { (${cmd}); s=$?; ${undo}; exit $s; }`
+    : `cp -r /overlay/. /work/ && { ${cmd}; }`;
   return docker(["run", "--rm", "--name", name, "--network", "none", ...GRADE_CONTAINMENT, ...CONTAINER_LIMITS,
     "-v", `${ws}:/work`, ...overlay, AGENT_IMAGE, "bash", "-lc", script], timeoutMs, name);
 }

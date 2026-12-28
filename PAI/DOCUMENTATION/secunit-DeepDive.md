@@ -75,8 +75,7 @@ classification, tool activity, failures, and satisfaction signals are logged as 
 - **CanaryInspector:** session integrity token planted in the system prompt. If it appears
   in a tool argument, that's a prompt injection attack propagating into execution. Hard block.
 - **PatternInspector:** dangerous command patterns (exfil, destructive ops, known abuse chains).
-- **EgressInspector:** outbound data screening. Catches credentials and personal data in the
-  tool call arguments before they leave the system — not after.
+- **EgressInspector:** outbound data screening. Blocks credentials (API keys, private key material, webhook secrets) sent via outbound tools, credentials written through Write/Edit/MultiEdit, and output piped to a shell interpreter; alerts on other egress patterns (POST uploads, netcat, inline interpreters) — before anything leaves the system, not after.
 - **RulesInspector:** policy enforcement via LLM evaluation of natural language rules in SECURITY_RULES.md (inert when that file is absent or empty; fails closed on unparseable or unexpected responses)
 
 Write and Edit additionally pass through **ObserveGate** (under Algorithm v8, blocks an ISA from

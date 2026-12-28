@@ -54,9 +54,9 @@ Driven by `USER/SECURITY/PATTERNS.yaml`.
 - **File paths** (Read/Write/Edit/MultiEdit): zeroAccess → alertAccess → confirmAccess → readOnly → confirmWrite → noDelete → allow.
 
 ### EgressInspector (90)
-- **Deny:** credential patterns (`sk_live_`, `sk-ant-`, `PRIVATE KEY`, …) combined with outbound tools; piping into a shell.
-- **Alert:** HTTP POST, netcat or socat, env dumps, inline interpreters.
-- Bash only.
+- **Bash, deny:** credential patterns (`sk_live_`, `sk-ant-`, `PRIVATE KEY`, …) combined with outbound tools; piping into a shell.
+- **Bash, alert:** HTTP POST, netcat or socat, env dumps, inline interpreters.
+- **Write, Edit and MultiEdit, deny:** content that matches a credential pattern. The one exception is a file listed under `credentialFixtures` in the policy, which raises an alert instead (see [Allowing fake credentials in tests](#allowing-fake-credentials-in-tests)).
 
 ### OutboundConnectorInspector (85)
 - Covers connector tools that send, share, post or change something outside this machine: Gmail send/reply/forward/trash, Drive share/create/update/copy/trash, Calendar create/update/delete/respond, chat-bridge `messages_send` and `permissions_respond`.
@@ -122,6 +122,34 @@ It runs only when Claude Code would otherwise ask, so it can't undo a PreToolUse
 - `SettingsIntegrityCheck` lists uncommitted changes to `settings.json`, `hooks/security/`, `hooks/*.hook.ts` and `USER/SECURITY/` at every session start.
 - `HookCanary` compares hook files against git HEAD.
 - The nightly auto-commit excludes those same paths, so an unreviewed change stays visible until {{PRINCIPAL_NAME}} commits it.
+
+### Allowing fake credentials in tests
+
+A secret scanner or log scrubber needs key-shaped fakes in its tests, and EgressInspector blocks writing them. To allow it for one project:
+
+1. **Check that you need it.** If the test doesn't depend on the key's format, use a value that doesn't look like a key.
+2. **Pick the narrowest path:** a test folder or a single file. Never use real credentials there, not even expired ones.
+3. **Add an entry** to `USER/SECURITY/PATTERNS.yaml`. Do it yourself, in your own editor: the file is `readOnly` to the assistant, which can only suggest the text.
+
+   ```yaml
+   credentialFixtures:
+     - path: ~/code/my-scanner/tests/**
+       reason: Fake keys for the scanner's tests
+   ```
+
+4. **Start a new session.** The policy file is hashed at session start, so in a session that is already open every checked tool call asks for approval after the change.
+5. **Check both sides.** Ask the assistant to write a fake key inside the path (it should work) and one outside it (it should be blocked).
+6. **Commit the change** so SettingsIntegrityCheck stops reporting it. Remove the entry when the work is done.
+
+What an entry does and doesn't do:
+
+- It covers Write, Edit and MultiEdit only. Bash commands that carry a credential pattern can still be blocked, so create these files with the file tools.
+- Each use is logged as an `alert` event with the entry's reason.
+- The path is matched where the write really lands, with symlinks resolved. If your project folder is itself a symlink, list the real location.
+- An entry is ignored if it has no reason, or if it doesn't name at least two folders below home (three from the root elsewhere) before any wildcard. `~/code/**` does nothing.
+- It lifts only this check. The path tiers (`zeroAccess`, `readOnly`, …) still apply.
+
+**Changing the hooks themselves** works the same way: the assistant proposes a patch and tests it on a copy, and you review it, apply it with `git apply` and commit it. Moving the security files from `readOnly` to `confirmWrite` would be more convenient, but then a single approval given without reading could switch the protection off.
 
 **Credentials in the environment:** the shell exports no API keys, because every Bash-tool subprocess inherits the session's environment. A tool fetches the one key it needs from passage at call time (`PAI/TOOLS/lib/secrets.ts`: env override first, then `passage show api/<name>`). `SettingsIntegrityCheck` warns at session start if any `*_API_KEY`/`*_TOKEN` is in the environment, exempting Claude Code's own `CLAUDE_CODE_*` tokens and the Anthropic credential a backend wrapper sets with `ANTHROPIC_BASE_URL`.
 

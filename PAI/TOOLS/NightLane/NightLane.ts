@@ -347,8 +347,9 @@ async function night() {
 function deploy(cfg: Config) {
   const mk = ssh(cfg, "mkdir -p ~/night-lane");
   if (!mk.ok) throw new Error(`ssh ${cfg.ssh_host}: ${mk.err.trim()}`);
-  // Every serve script ships, so switching serve_script back (rollback) needs no other step.
-  const serve = ["q38-serve.sh", "qwen4-serve.sh"].map((f) => join(HERE, "inference-host", f));
+  // Every serve script ships, so switching serve_script back (rollback) needs no other step. The configured
+  // one always does, whatever it is called (e9130e61).
+  const serve = [...new Set([cfg.serve_script, "q38-serve.sh", "qwen4-serve.sh"])].map((f) => join(HERE, "inference-host", f));
   const scp = sh(["scp", "-q", "-o", "BatchMode=yes", ...serve, `${cfg.ssh_host}:night-lane/`]);
   if (!scp.ok) throw new Error(`scp: ${scp.err.trim()}`);
   ssh(cfg, "chmod +x ~/night-lane/*.sh");
@@ -432,13 +433,20 @@ You are working in /work, a snapshot of the repository. Make the change describe
 /** Where the earlier patch sits in /work for the moment it takes to apply it. */
 const PRIOR_DIR = ".nl-prior";
 
-/** Apply a patch inside the offline container, because it is the agent's own output. All or nothing: returns why it failed, or null. */
-async function applyPatch(ws: string, patch: string, mount: string, name: string): Promise<string | null> {
+/**
+ * Apply a patch inside the offline container, because it is the agent's own output. All or nothing: returns why
+ * it failed, or null. `infra`: the container failed (timeout, docker's own 125-127), not the patch.
+ */
+async function applyPatch(ws: string, patch: string, mount: string, name: string): Promise<{ why: string; infra: boolean } | null> {
   mkdirSync(join(mount, PRIOR_DIR), { recursive: true });
   cpSync(patch, join(mount, PRIOR_DIR, "p.patch"));
   const a = await runOffline(ws, `git apply --whitespace=nowarn ${PRIOR_DIR}/p.patch 2>&1; s=$?; rm -rf ${PRIOR_DIR}; exit $s`, 60_000, { name, overlay: mount });
   rmSync(join(ws, PRIOR_DIR), { recursive: true, force: true }); // if the container was killed before its own cleanup
-  return a.status === 0 ? null : a.stdout.trim().slice(0, 200) || (a.timedOut ? "timed out" : `exit ${a.status}`);
+  if (a.status === 0) return null;
+  return {
+    why: a.stdout.trim().slice(0, 200) || (a.timedOut ? "timed out" : `exit ${a.status}`),
+    infra: a.timedOut || a.status === null || (a.status >= 125 && a.status <= 127) || a.status === 137,
+  };
 }
 
 /** Agent containers: model servers only (via the proxy), no caps, read-only root, bounded resources. */
@@ -510,7 +518,7 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
   if (!infra && !stopping && t.feedback && existsSync(prior) && statSync(prior).size > 0) {
     const why = await applyPatch(ws, prior, join(work, "prior"), `nl-grade-${t.id}-p`);
     applied = !why;
-    log(`${t.id}: attempt ${t.attempts + 1}, earlier patch ${applied ? "applied" : `not applied: ${why}`}`);
+    log(`${t.id}: attempt ${t.attempts + 1}, earlier patch ${applied ? "applied" : `not applied: ${why!.why}`}`);
   }
 
   // 3. Agent. Its wall clock leaves room for grading before the deadline.
@@ -545,15 +553,23 @@ async function runTask(cfg: Config, t: Task, port: number, date: string, deadlin
   //    An acceptance_cmd that needs build output must build it itself.
   let verifyOk = false, acceptanceOk: boolean | null = null, typesOk: boolean | null = null, types = "n/a: not run";
   let typeErrors: string[] = [], verifyLog = "", acceptanceLog = "";
+  // The patch is the agent's output, so one that doesn't apply is its failure: it costs an attempt, or the
+  // task would rerun every night without ever parking (5c2e1428).
+  let unappliable = false;
   if (!infra && run && !stopping && patch) {
     const why = await applyPatch(clean, patchFile, join(work, "patch"), `nl-grade-${t.id}-d`);
-    if (why) infra = `grading: the patch doesn't apply to a clean copy: ${why}`;
+    if (why?.infra) infra = `grading: applying the patch: ${why.why}`;
+    else if (why) {
+      unappliable = true;
+      verifyLog = `The patch made from your changes doesn't apply to a clean copy of the repo, so it was never tested. Don't edit .gitignore to expose files that setup created. git apply said: ${why.why}`;
+      writeFileSync(join(out, "verify.log"), verifyLog);
+    }
   }
-  if (!infra && run && !stopping && t.has_acceptance) {
+  if (!infra && run && !stopping && !unappliable && t.has_acceptance) {
     const c = sh(["cp", "-a", "--reflink=auto", clean, accept]);
     if (!c.ok) infra = `acceptance copy: ${c.err.trim().slice(0, 200)}`;
   }
-  if (!infra && run && !stopping) {
+  if (!infra && run && !stopping && !unappliable) {
     const ty = await gradeTypes(clean, types0, tsKeep, `nl-grade-${t.id}-t`);
     ({ ok: typesOk, detail: types, fresh: typeErrors } = ty);
     if (ty.log) writeFileSync(join(out, "types.log"), ty.log.slice(-20_000));

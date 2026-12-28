@@ -16,6 +16,7 @@
 - `SecretScan.ts --strict` exits 1 on **any** finding. `release.ts` always passes `--strict`. The default mode (verified-only) is unchanged for interactive use.
 - The three IP patterns whitelist `PAI/TOOLS/agy-egress-lockdown.sh` only. It holds generic reserved ranges; it reads DNS servers from `/etc/resolv.conf` at run time, so no personal address lives in the file.
 - `ReleaseLeakTest.ts` becomes the regression check for the release pipeline. It plants canaries in eight private-zone locations and one leak per gate. It must exit 0 after any change to release tooling, and `--mutate-keep-memory` must exit 1 (proves the harness detects a broken strip).
+- **2026-12-26:** a Pulse config gate joins the others. `strip()` used to print a mismatch in the private Pulse jobs it removed and carry on, so a renamed job shipped. `lib/pulse-job-filter.ts` now parses the config before and after the strip; a missing or surviving private job, a missing private file, an unrecognized nightly review command, or a public job lost with a private one fails the release. The harness plants a renamed private job (ISC-12).
 
 ## Consequences
 

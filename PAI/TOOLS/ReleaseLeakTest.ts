@@ -77,7 +77,7 @@ const results: Result[] = []
 const record = (isc: string, pass: boolean, detail: string) => results.push({ isc, pass, detail })
 
 /** Write a file in the fixture without ever touching an inode shared with the real tree. */
-function writeFresh(rel: string, content: string) {
+function writeFresh(rel: string, content: string | Buffer) {
   const p = join(FIX_CLAUDE, rel)
   mkdirSync(dirname(p), { recursive: true })
   if (existsSync(p)) unlinkSync(p)
@@ -98,8 +98,10 @@ function buildFixture() {
 }
 
 interface Plant { isc: string; rel: string; tok: string }
+const UTF16_REL = 'PAI/DOCUMENTATION/_leaktest-utf16.md'
+const LINK_REL = 'PAI/DOCUMENTATION/_leaktest-link'
 
-async function plant(): Promise<{ stripPlants: Plant[]; identRel: string; secretRel: string; unlistedSkill: string }> {
+async function plant(): Promise<{ stripPlants: Plant[]; identRel: string; secretRel: string; unlistedSkill: string; pulseJob: string | null }> {
   const stripPlants: Plant[] = []
   const add = (isc: string, rel: string, zone: string) => {
     const tok = token(zone)
@@ -111,6 +113,8 @@ async function plant(): Promise<{ stripPlants: Plant[]; identRel: string; secret
   add('ISC-3', 'PAI/PLANS/_leaktest.md', 'PLANS')
   add('ISC-3', 'PAI/TOOLS/LiteLLM/_leaktest.yaml', 'LITELLM')
   add('ISC-3', 'PAI/PULSE/state/_leaktest.json', 'PULSESTATE')
+  add('ISC-3', 'PAI/TOOLS/whetstone/test/fixtures/out/_leaktest', 'WHETSTONEOUT')
+  add('ISC-3', 'PAI/TOOLS/whetstone/_leaktest.log', 'WHETSTONELOG')
   add('ISC-4', 'skills/_LeakTestPrivate/SKILL.md', 'UNDERSCORESKILL')
 
   // A private-by-name skill (TitleCase, excluded only because it's listed in release-private.ts).
@@ -119,6 +123,19 @@ async function plant(): Promise<{ stripPlants: Plant[]; identRel: string; secret
     const priv = await import(privCfg)
     const named = [...(priv.PRIVATE_SKILL_DIRS ?? [])].find((d: string) => existsSync(join(FIX_CLAUDE, 'skills', d)))
     if (named) add('ISC-4', `skills/${named}/_leaktest.md`, 'NAMEDPRIVATESKILL')
+  }
+
+  // A private Pulse job renamed in PULSE.toml but not in release-private.ts: the strip can't recognize it,
+  // so the Pulse config gate must stop the release.
+  let pulseJob: string | null = null
+  if (existsSync(privCfg)) {
+    const job: string | undefined = ((await import(privCfg)).PRIVATE_PULSE_JOBS ?? [])[0]
+    const tomlRel = 'PAI/PULSE/PULSE.toml'
+    const toml = readFileSync(join(FIX_CLAUDE, tomlRel), 'utf-8')
+    if (job && toml.includes(`name = "${job}"`)) {
+      writeFresh(tomlRel, toml.replace(`name = "${job}"`, `name = "leaktest-renamed-job"`))
+      pulseJob = job
+    }
   }
 
   // node_modules nested inside a public skill: strip() must remove it everywhere.
@@ -133,6 +150,12 @@ async function plant(): Promise<{ stripPlants: Plant[]; identRel: string; secret
   const lan = [192, 168, 77, 77].join('.')
   writeFresh(identRel, `# leak test\nTailnet host ${tailnet} and LAN host ${lan}.\n`)
 
+  // The same leak where a plain text scan misses it: UTF-16 text, and a relative symlink's target.
+  writeFresh(UTF16_REL, Buffer.from(`\uFEFFLAN host ${lan}\n`, 'utf16le'))
+  // It must resolve: a dangling link stops the release before the gates run.
+  writeFresh(`PAI/DOCUMENTATION/_leaktest-${lan}.md`, 'harmless\n')
+  symlinkSync(`_leaktest-${lan}.md`, join(FIX_CLAUDE, LINK_REL))
+
   const secretRel = 'PAI/DOCUMENTATION/_leaktest-secret.pem'
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   writeFresh(secretRel, privateKey.export({ type: 'pkcs1', format: 'pem' }).toString())
@@ -140,7 +163,7 @@ async function plant(): Promise<{ stripPlants: Plant[]; identRel: string; secret
   const unlistedSkill = 'LeakTestUnlisted'
   writeFresh(`skills/${unlistedSkill}/SKILL.md`, `---\nname: ${unlistedSkill}\ndescription: leak test skill that is not on the public allow-list\n---\n\n# ${unlistedSkill}\n`)
 
-  return { stripPlants, identRel, secretRel, unlistedSkill }
+  return { stripPlants, identRel, secretRel, unlistedSkill, pulseJob }
 }
 
 function mutateRelease(target: string, label: string, replacement = `/* LEAKTEST MUTATION: ${label} disabled */ void 0`) {
@@ -209,8 +232,8 @@ async function main(): Promise<number> {
   log(`  work dir: ${WORK}`)
   const startMs = Date.now()
   buildFixture()
-  const { stripPlants, identRel, secretRel, unlistedSkill } = await plant()
-  log(`  planted ${stripPlants.length} private-zone canaries + 3 gate plants`)
+  const { stripPlants, identRel, secretRel, unlistedSkill, pulseJob } = await plant()
+  log(`  planted ${stripPlants.length} private-zone canaries + ${pulseJob ? 4 : 3} gate plants`)
   if (MUTATE) mutateRelease("rm(join(pai, 'MEMORY'))", 'MEMORY strip')
   if (MUTATE_MANIFEST) mutateRelease('  const manifestOk = runManifestGate(version)', 'manifest accuracy', "  writeFileSync(join(STAGE_ROOT, 'glm.sh'), 'changed'); const manifestOk = runManifestGate(version)")
   if (MUTATE_AUTOMODE) mutateRelease('raw.autoMode = SHIPPED_AUTO_MODE', 'autoMode replacement')
@@ -240,6 +263,11 @@ async function main(): Promise<number> {
   const identHit = run.out.includes(`] ${identRel}:`)
   record('ISC-5', identHit, identHit ? `identifier gate named ${identRel}` : `identifier gate did NOT name ${identRel}`)
 
+  for (const [rel, what] of [[UTF16_REL, 'a UTF-16 file'], [LINK_REL, 'a symlink target']] as const) {
+    const hit = run.out.includes(`] ${rel}:`)
+    record('ISC-13', hit, `identifier gate ${hit ? 'read' : 'did NOT read'} ${what}`)
+  }
+
   const secretBlocked = run.out.includes('SecretScan found issues')
   const secretSeen = run.out.includes('_leaktest-secret.pem')
   record('ISC-6', secretBlocked,
@@ -250,9 +278,15 @@ async function main(): Promise<number> {
   const zoneHit = run.out.includes('Private-zone gate:') && new RegExp(`\\b${unlistedSkill} —`).test(run.out)
   record('ISC-7', zoneHit, zoneHit ? `private-zone gate named ${unlistedSkill}` : `private-zone gate did NOT name ${unlistedSkill}`)
 
+  if (pulseJob) {
+    const pulseHit = /Pulse config gate: FAIL/.test(run.out) && run.out.includes(`private job "${pulseJob}" not found`)
+    record('ISC-12', pulseHit, pulseHit ? 'Pulse config gate stopped a renamed private job'
+      : 'Pulse config gate did NOT stop a renamed private job')
+  }
+
   // Real findings the plants didn't cause: the live tree would fail release on these today.
   const otherIdent = [...run.out.matchAll(/^\s+\[([\w-]+)\] (\S+):\d+$/gm)]
-    .map((m) => `${m[2]} [${m[1]}]`).filter((s) => !s.startsWith(identRel))
+    .map((m) => `${m[2]} [${m[1]}]`).filter((s) => ![identRel, UTF16_REL, LINK_REL].some((rel) => s.startsWith(rel)))
   const otherZone = [...run.out.matchAll(/^\s{4}(\S+) — (?:⚠ LIKELY PRIVATE|⚠ COULD NOT CLASSIFY|looks public)/gm)]
     .map((m) => m[1]).filter((d) => d !== unlistedSkill)
 

@@ -72,9 +72,11 @@ else
   CAP=$(mktemp)
   # libpcap's tcp[...] indexing matches IPv4 only, so IPv6 SYNs need their own branch: next header TCP
   # (ip6[6] == 6), SYN bit at 40 + 13 = byte 53. Packets with IPv6 extension headers are not matched.
-  tcpdump -i any -nn -l -A 'udp port 53 or tcp port 53 or ((tcp[tcpflags] & tcp-syn != 0 or (ip6 and ip6[6] == 6 and ip6[53] & 0x02 != 0)) and not port 22)' >"$CAP" 2>/dev/null &
+  tcpdump -i any -nn -l -A 'udp port 53 or tcp port 53 or ((tcp[tcpflags] & tcp-syn != 0 or (ip6 and ip6[6] == 6 and ip6[53] & 0x02 != 0)) and not port 22)' >"$CAP" 2>"$CAP.err" &
   TCPDUMP=$!
   sleep 2
+  # Positive control: without it, a capture that failed to start would pass both "nothing on the wire" checks.
+  as_ws timeout 6 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443' 2>/dev/null
   echo "ISC-15: private targets are refused before any packet"
   before=$(rejects)
   for url in http://127.0.0.1/ 'http://[::1]/' http://10.0.0.1/ http://192.168.1.1/ http://100.100.100.100/ http://169.254.169.254/latest/meta-data/ http://167772161/ http://012.0.0.1/; do
@@ -91,13 +93,18 @@ else
   done
   sleep 2
   kill "$TCPDUMP" 2>/dev/null; wait "$TCPDUMP" 2>/dev/null
+  if grep -Eq 'IP [^ ]+ > 1\.1\.1\.1\.443: Flags \[S\]' "$CAP"; then
+    pass "tcpdump is capturing (it saw the control connection)"
+  else
+    fail "tcpdump missed the control connection, so the two wire checks below prove nothing: $(tail -n1 "$CAP.err")"
+  fi
   if grep -Eq 'IP6? [^ ]+ > (127\.0\.0\.1|::1|10\.0\.0\.1|192\.168\.1\.1|100\.100\.100\.100|169\.254\.169\.254)\.80: Flags \[S\]' "$CAP"; then
     fail "a SYN to a private target left the host"; grep -E 'Flags \[S\]' "$CAP" | head -5
   else
     pass "no SYN to any private target (tcpdump)"
   fi
   if grep -qi 'redd' "$CAP"; then fail "Reddit appeared on the wire (DNS or TLS SNI)"; else pass "no DNS query or connection for Reddit (tcpdump)"; fi
-  rm -f "$CAP"
+  rm -f "$CAP" "$CAP.err"
 fi
 
 echo

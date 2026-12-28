@@ -40,7 +40,7 @@ Harvesting (periodic):
     └── LearningPatternSynthesis → LEARNING/SYNTHESIS/ (aggregates ratings)
     ↓
 Retrieval & Navigation (on-demand):
-    ├── MemoryRetriever → compressed context from KNOWLEDGE/ (BM25 search + LLM compression)
+    ├── MemoryRetriever → compressed context from KNOWLEDGE/ (BM25 search, verbatim excerpts)
     └── KnowledgeGraph → associative traversal over KNOWLEDGE/ (tags + wikilinks + related fields)
 ```
 
@@ -297,7 +297,7 @@ An append-only JSONL file where hooks emit structured, typed events alongside th
 | KnowledgeHarvester.ts | Validate schemas, maintenance, contradictions | KNOWLEDGE/, auto-memory | KNOWLEDGE/ |
 | LearningPatternSynthesis.ts | Aggregate ratings into patterns | LEARNING/SIGNALS/ | LEARNING/SYNTHESIS/ |
 | FailureCapture.ts | Full context dumps for low ratings | projects/, SIGNALS/ | LEARNING/FAILURES/ |
-| MemoryRetriever.ts | BM25 search + LLM compression for context retrieval | KNOWLEDGE/ | (stdout — read-only) |
+| MemoryRetriever.ts | BM25 search, verbatim excerpts with each note's origin | KNOWLEDGE/ | (stdout — read-only) |
 | KnowledgeGraph.ts | Associative graph navigation over tags/wikilinks | KNOWLEDGE/ | (stdout — read-only) |
 | ActivityParser.ts | Parse recent file changes | projects/ | (analysis only) |
 
@@ -424,7 +424,7 @@ bun run ~/.claude/PAI/TOOLS/KnowledgeGraph.ts find <tag>
 ## Migration History
 
 **2026-04-07:** Memory System v7.6 - Retrieval + Navigation + Mining + Temporal
-- Added `MemoryRetriever.ts` — BM25-lite search across KNOWLEDGE/ with optional LLM compression via Inference.ts fast. Returns compressed context within configurable token budget.
+- Added `MemoryRetriever.ts` — BM25-lite search across KNOWLEDGE/ with optional LLM compression via Inference.ts fast. Returns compressed context within configurable token budget. (Compression removed 2026-12-26: it dropped source credits.)
 - Added `KnowledgeGraph.ts` — In-memory graph over KNOWLEDGE/ frontmatter tags, wikilinks, and related fields. BFS traversal, stats, hubs, related notes, tag search. Computed at query time, zero persistent storage.
 - Added `--mine` flag to `SessionHarvester.ts` — Regex-based classification of conversation segments into decisions, preferences, milestones, problems. Candidates written to `KNOWLEDGE/_harvest-queue/` for review, never directly to KNOWLEDGE/.
 - Added `valid_from`/`valid_until` optional frontmatter fields to all 4 entity types in `_schema.md` — Temporal fact validity tracking. Contradiction detector now skips note pairs with non-overlapping validity windows.

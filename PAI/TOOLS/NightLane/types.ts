@@ -5,7 +5,8 @@
  * The gate compares, it doesn't demand a clean project: tsc runs before the agent and again on its
  * patch, and only errors that weren't there before fail the task. The tsconfig and the configs it
  * extends are the original ones both times, and the caller grades a clean copy with only the patch
- * applied, so an agent can't pass by loosening a config or touching node_modules. A project that had no
+ * applied, so an agent can't pass by loosening a config or touching node_modules. The patch's own configs are
+ * put back after each check: verify runs there next and must see what the patch really does (03a4c421). A project that had no
  * usable baseline says why ("n/a: ..."); one that stops typechecking because of the patch fails.
  */
 
@@ -164,7 +165,7 @@ export async function gradeTypes(ws: string, base: TypeBaseline | string, keep: 
     let after: TypeError1[] = [], broke: string | null = null;
     // Twice, so a one-off stall on this small host isn't blamed on the patch. The budget covers all projects.
     for (let i = 0; i < 2; i++) {
-      const r = await runOffline(ws, `${tscCommand(p)} 2>&1`, Math.max(10_000, Math.min(TYPES_TIMEOUT_MS, end - Date.now())), { name, overlay: keep });
+      const r = await runOffline(ws, `${tscCommand(p)} 2>&1`, Math.max(10_000, Math.min(TYPES_TIMEOUT_MS, end - Date.now())), { name, overlay: keep, restore: true });
       log += r.stdout;
       after = parseTsc(r.stdout);
       broke = unusable(r, after);

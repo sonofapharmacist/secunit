@@ -82,7 +82,8 @@ describe("GitHub route through the CLI, with a recording stand-in for curl", () 
   });
   test("a redirect off the API host does not carry the token", async () => {
     await run(["fetch", "https://github.com/acme/moved", "--github-token-stdin"], withToken);
-    // The last curl call was the hop to evil.example.org (or the generic fallback): no token either way.
+    // The last curl call was the hop to evil.example.org, so the redirect really was followed.
+    expect(readFileSync(join(out, "argv"), "utf8")).toContain("evil.example.org");
     expect(readFileSync(join(out, "stdin"), "utf8")).not.toContain(TOKEN);
   });
   test("a malformed token is a usage error and is not echoed", async () => {

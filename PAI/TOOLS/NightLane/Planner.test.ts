@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dispositions, pickFindings, plannedState, stagedProblem } from "./Planner";
+import { dispositions, MAX_SETUP_FAILURES, pickFindings, plannedState, setupFailures, stagedProblem } from "./Planner";
 import { digestLine } from "./lane";
 import type { Finding } from "../lib/review-queue";
 
@@ -39,7 +39,7 @@ describe("deferral", () => {
   });
   test("only queued, rejected and skipped findings are retired", () => {
     const r = dispositions(["q", "rej", "skip", "def", "lost"], {
-      queued: new Map([["q", "task-1"]]), rejected: new Map([["rej", "no proof"]]), skipped: new Map([["skip", "policy call"]]), deferred: new Map([["def", "over the limit"]]),
+      queued: new Map([["q", "task-1"]]), rejected: new Map([["rej", "no proof"]]), skipped: new Map([["skip", "policy call"]]), deferred: new Map([["def", "over the limit"]]), setupFailed: none, earlierSetupFailures: new Map(),
     }, "d");
     expect(r.map((x) => [x.finding_id, x.task_id, !!x.deferred, x.why])).toEqual([
       ["q", "task-1", false, undefined], ["rej", null, false, "draft rejected: no proof"], ["skip", null, false, "policy call"],
@@ -47,7 +47,15 @@ describe("deferral", () => {
     ]);
   });
   test("a session that died before accounting for anything loses nothing", () => {
-    expect(dispositions(["a", "b"], { queued: none, rejected: none, skipped: none, deferred: none }, "d").every((x) => x.deferred)).toBe(true);
+    expect(dispositions(["a", "b"], { queued: none, rejected: none, skipped: none, deferred: none, setupFailed: none, earlierSetupFailures: new Map() }, "d").every((x) => x.deferred)).toBe(true);
+  });
+  test("a failing install defers a finding, then retires it instead of redrafting it every night (ca136c47)", () => {
+    const night = (past: ReturnType<typeof dispositions>) => [...past, ...dispositions(["a"], { queued: none, rejected: none, skipped: none, deferred: none, setupFailed: new Map([["a", "setup exited 1"]]), earlierSetupFailures: setupFailures(past) }, "d")];
+    let past: ReturnType<typeof dispositions> = [];
+    for (let i = 1; i < MAX_SETUP_FAILURES; i++) { past = night(past); expect(plannedState(past).get("a")).toBe("deferred"); }
+    past = night(past);
+    expect(plannedState(past).get("a")).toBe("retired");
+    expect(past.at(-1)!.why).toContain("gave up after 3 failed installs: setup exited 1");
   });
 });
 
